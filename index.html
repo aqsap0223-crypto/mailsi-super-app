@@ -263,6 +263,17 @@
 
     <div id="adminPanel" class="card hidden">
       <h3>Admin Controls & Backup</h3>
+
+      <!-- App Settings: Receiving Account -->
+      <div class="row" style="margin-bottom: 12px;">
+        <input
+          id="receivingAccountInput"
+          type="text"
+          placeholder="Easypaisa / JazzCash: 0300-1234567 (Mailsi Super App)"
+        />
+        <button class="action" type="button" onclick="saveReceivingAccount()">Save Receiving Account</button>
+      </div>
+
       <div class="row" style="margin-bottom: 12px;">
         <button class="action" onclick="runCashCheck()">Run 72h Cash Check</button>
         <button class="action secondary" onclick="loadPendingTopups()">Load Pending Top-Ups</button>
@@ -300,6 +311,7 @@
 
     let currentUser = null;
     let currentProfile = null;
+    let currentReceivingText = RECEIVING_ACCOUNT;
 
     function setBoxMsg(id, text, isError = true) {
       const el = document.getElementById(id);
@@ -333,12 +345,49 @@
         typeof data === 'string' ? data : JSON.stringify(data, null, 2);
     }
 
+    async function loadReceivingAccount() {
+      const { data, error } = await sb
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'receiving_account')
+        .maybeSingle();
+
+      if (error) {
+        logOut('Settings load warning: ' + error.message);
+      }
+
+      currentReceivingText = data?.value || RECEIVING_ACCOUNT;
+      document.getElementById('receivingLabel').textContent = `Send to ${currentReceivingText}`;
+
+      const inp = document.getElementById('receivingAccountInput');
+      if (inp && document.activeElement !== inp) {
+        inp.value = currentReceivingText;
+      }
+    }
+
+    async function saveReceivingAccount() {
+      const inp = document.getElementById('receivingAccountInput');
+      const value = inp?.value.trim();
+      if (!value) return logOut('Receiving account number likhein.');
+
+      const { error } = await sb
+        .from('app_settings')
+        .upsert(
+          { key: 'receiving_account', value, updated_at: new Date().toISOString() },
+          { onConflict: 'key' }
+        );
+
+      if (error) return logOut(error.message);
+      await loadReceivingAccount();
+      logOut('Receiving account updated: ' + value);
+    }
+
     async function copyReceiving() {
       try {
-        await navigator.clipboard.writeText(RECEIVING_ACCOUNT);
+        await navigator.clipboard.writeText(currentReceivingText);
         logOut('Receiving account copied.');
       } catch {
-        logOut(RECEIVING_ACCOUNT);
+        logOut(currentReceivingText);
       }
     }
 
@@ -408,7 +457,7 @@
       document.getElementById('kpiDisplayId').textContent = profile.display_id || '-';
       document.getElementById('kpiWallet').textContent = `${profile.wallet_balance_pkr ?? 0} PKR`;
       document.getElementById('kpiPhone').textContent = profile.phone || 'Not set';
-      document.getElementById('receivingLabel').textContent = `Send to ${RECEIVING_ACCOUNT}`;
+      await loadReceivingAccount();
       if (profile.phone && !document.getElementById('customerPhone').value) {
         document.getElementById('customerPhone').value = profile.phone;
       }
@@ -549,7 +598,10 @@
 
     async function verifyTid(approved) {
       const tx_id = document.getElementById('verifyTxId').value.trim();
-      const { data, error } = await sb.rpc('admin_verify_tid_entry', { p_entry_id: tx_id, p_approved: approved });
+      const { data, error } = await sb.rpc('admin_verify_tid_entry', {
+        p_entry_id: String(tx_id),
+        p_approved: approved
+      });
       logOut(error ? error.message : data);
     }
 
