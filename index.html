@@ -6,98 +6,226 @@
   <title>Mailsi Super App</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #111827; }
+    :root {
+      --bg: #0f172a;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --brand: #0f766e;
+      --brand-dark: #115e59;
+      --line: #e2e8f0;
+      --err-bg: #fef2f2;
+      --err: #b91c1c;
+      --ok-bg: #f0fdf4;
+      --ok: #15803d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: linear-gradient(160deg, #0f172a 0%, #134e4a 100%);
+      min-height: 100vh;
+      color: var(--ink);
+    }
+    .auth-wrap {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border-radius: 18px;
+      padding: 26px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.28);
+    }
+    .brand-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .logo {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: var(--brand); color: #fff; display: grid; place-items: center;
+      font-weight: 800; font-size: 18px;
+    }
+    .tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: #f1f5f9; padding: 4px; border-radius: 12px; margin-bottom: 18px;
+    }
+    .tab-btn {
+      border: 0; background: transparent; padding: 10px; border-radius: 9px;
+      font-weight: 700; color: var(--muted); cursor: pointer;
+    }
+    .tab-btn.active { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 5px; }
+    .pw-box { position: relative; display: flex; align-items: center; }
+    .pw-box input { padding-right: 68px; }
+    .pw-toggle {
+      position: absolute; right: 8px; border: 0; background: #e2e8f0;
+      color: #0f172a; font-size: 12px; font-weight: 700; padding: 5px 9px;
+      border-radius: 7px; cursor: pointer;
+    }
+    input, select, button.action {
+      width: 100%; padding: 11px 13px; border-radius: 10px;
+      border: 1px solid var(--line); font-size: 14px;
+    }
+    button.action {
+      background: var(--brand); color: #fff; border: 0; font-weight: 700; cursor: pointer;
+    }
+    button.action:hover { background: var(--brand-dark); }
+    button.secondary { background: #334155; }
+    .link-btn {
+      background: none; border: 0; color: var(--brand); font-weight: 700;
+      font-size: 13px; padding: 0; cursor: pointer; margin-top: 10px;
+    }
+    .msg {
+      margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+      font-size: 13px; display: none;
+    }
+    .msg.err { display: block; background: var(--err-bg); color: var(--err); }
+    .msg.ok { display: block; background: var(--ok-bg); color: var(--ok); }
+    .hidden { display: none !important; }
+
     .wrap { max-width: 980px; margin: 24px auto; padding: 0 16px; }
-    .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .card { background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 18px rgba(0,0,0,.14); }
     .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    input, select, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 14px; }
-    button { background: #0f766e; color: #fff; border: none; cursor: pointer; font-weight: 600; }
-    button.secondary { background: #374151; }
-    .hidden { display: none; }
-    .badge { padding: 4px 10px; border-radius: 999px; background: #e5e7eb; font-size: 12px; font-weight: 600; }
-    .disclaimer { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #374151; margin-top: 10px; }
-    pre { background: #0b1020; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; }
+    .row > input, .row > select, .row > button { width: auto; flex: 1 1 160px; }
+    .badge { padding: 5px 11px; border-radius: 999px; background: #e2e8f0; font-size: 12px; font-weight: 700; }
+    .disclaimer { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #334155; margin-top: 10px; }
+    .disclaimer input { width: auto; margin-top: 3px; }
+    pre { background: #0b1020; color: #e5e7eb; padding: 12px; border-radius: 10px; overflow: auto; font-size: 12px; }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <div id="authScreen" class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand-head">
+        <div class="logo">M</div>
+        <div>
+          <h2 style="margin:0; font-size:20px;">Mailsi Super App</h2>
+          <small style="color:var(--muted);">Rides, Workers & Admin Portal</small>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button id="tabLogin" class="tab-btn active" type="button" onclick="switchTab('login')">Sign In</button>
+        <button id="tabSignup" class="tab-btn" type="button" onclick="switchTab('signup')">Create Account</button>
+      </div>
+
+      <div id="loginForm">
+        <div class="field">
+          <label>Email</label>
+          <input id="loginEmail" type="email" placeholder="name@example.com" autocomplete="email" />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <div class="pw-box">
+            <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password" />
+            <button class="pw-toggle" type="button" onclick="togglePw('loginPassword', this)">Show</button>
+          </div>
+        </div>
+        <button class="action" type="button" onclick="signIn()">Sign In</button>
+        <button class="link-btn" type="button" onclick="resetPassword()">Forgot password? Send reset email</button>
+      </div>
+
+      <div id="signupForm" class="hidden">
+        <div class="field">
+          <label>Full Name</label>
+          <input id="signupName" type="text" placeholder="Full Name" />
+        </div>
+        <div class="field">
+          <label>Account Type</label>
+          <select id="signupRole">
+            <option value="customer">Customer</option>
+            <option value="driver">Driver</option>
+            <option value="worker">Worker</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Email</label>
+          <input id="signupEmail" type="email" placeholder="name@example.com" />
+        </div>
+        <div class="field">
+          <label>Password (min 6 chars)</label>
+          <div class="pw-box">
+            <input id="signupPassword" type="password" placeholder="Create password" />
+            <button class="pw-toggle" type="button" onclick="togglePw('signupPassword', this)">Show</button>
+          </div>
+        </div>
+        <button class="action" type="button" onclick="signUp()">Create Account</button>
+      </div>
+
+      <div id="authMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <div id="appArea" class="wrap hidden">
     <div class="card row" style="justify-content: space-between;">
       <div>
         <h2 style="margin:0;">Mailsi Super App</h2>
-        <small id="statusText">Not signed in</small>
+        <small id="statusText">Signed in</small>
       </div>
-      <div class="row">
-        <span id="roleBadge" class="badge hidden"></span>
-        <button id="logoutBtn" class="secondary hidden" onclick="signOut()">Sign Out</button>
-      </div>
-    </div>
-
-    <div id="authCard" class="card">
-      <h3>Login</h3>
-      <div class="row">
-        <input id="emailInput" type="email" placeholder="Email" />
-        <input id="passwordInput" type="password" placeholder="Password" />
-        <button onclick="signIn()">Sign In</button>
+      <div class="row" style="flex:0 0 auto;">
+        <span id="roleBadge" class="badge"></span>
+        <button class="action secondary" style="width:auto;" onclick="signOut()">Sign Out</button>
       </div>
     </div>
 
-    <div id="appArea" class="hidden">
-      <div id="customerPanel" class="card hidden">
-        <h3>Customer Booking</h3>
-        <div class="row">
-          <select id="serviceType">
-            <option value="ride">Ride</option>
-            <option value="worker">Worker / Service</option>
-          </select>
-          <input id="pickupInput" placeholder="Pickup / Area (Mailsi)" />
-          <input id="dropoffInput" placeholder="Dropoff / Details" />
-          <button onclick="createBooking()">Book Now</button>
-        </div>
-        <label class="disclaimer">
-          <input id="disclaimerCheck" type="checkbox" />
-          <span>I understand drivers/workers are independent contractors and the platform holds no accident or injury liability.</span>
-        </label>
+    <div id="customerPanel" class="card hidden">
+      <h3>Customer Booking</h3>
+      <div class="row">
+        <select id="serviceType">
+          <option value="ride">Ride</option>
+          <option value="worker">Worker / Service</option>
+        </select>
+        <input id="pickupInput" placeholder="Pickup / Area (Mailsi)" />
+        <input id="dropoffInput" placeholder="Dropoff / Details" />
+        <button class="action" onclick="createBooking()">Book Now</button>
       </div>
+      <label class="disclaimer">
+        <input id="disclaimerCheck" type="checkbox" />
+        <span>I understand drivers/workers are independent contractors and the platform holds no accident or injury liability.</span>
+      </label>
+    </div>
 
-      <div id="providerPanel" class="card hidden">
-        <h3>Driver / Worker Console</h3>
-        <div class="row" style="margin-bottom: 12px;">
-          <button onclick="toggleOnline(true)">Go Online</button>
-          <button class="secondary" onclick="toggleOnline(false)">Go Offline</button>
-          <input id="tidBookingId" placeholder="Booking ID" />
-          <input id="tidCode" placeholder="Easypaisa / JazzCash TID" />
-          <button onclick="submitTid()">Submit TID</button>
-        </div>
-        <div class="row">
-          <select id="kycDocType">
-            <option value="cnic_front">CNIC Front</option>
-            <option value="cnic_back">CNIC Back</option>
-            <option value="selfie">Selfie</option>
-            <option value="license">License</option>
-          </select>
-          <input id="kycFileInput" type="file" accept="image/*" />
-          <button onclick="uploadCompressedKyc()">Upload Compressed KYC</button>
-        </div>
+    <div id="providerPanel" class="card hidden">
+      <h3>Driver / Worker Console</h3>
+      <div class="row" style="margin-bottom: 12px;">
+        <button class="action" onclick="toggleOnline(true)">Go Online</button>
+        <button class="action secondary" onclick="toggleOnline(false)">Go Offline</button>
+        <input id="tidBookingId" placeholder="Booking ID" />
+        <input id="tidCode" placeholder="Easypaisa / JazzCash TID" />
+        <button class="action" onclick="submitTid()">Submit TID</button>
       </div>
+      <div class="row">
+        <select id="kycDocType">
+          <option value="cnic_front">CNIC Front</option>
+          <option value="cnic_back">CNIC Back</option>
+          <option value="selfie">Selfie</option>
+          <option value="license">License</option>
+        </select>
+        <input id="kycFileInput" type="file" accept="image/*" />
+        <button class="action" onclick="uploadCompressedKyc()">Upload Compressed KYC</button>
+      </div>
+    </div>
 
-      <div id="adminPanel" class="card hidden">
-        <h3>Admin Controls & Backup</h3>
-        <div class="row" style="margin-bottom: 12px;">
-          <button onclick="runCashCheck()">Run 72h Cash Check</button>
-          <button class="secondary" onclick="exportBackup('json')">Export JSON Backup</button>
-          <button class="secondary" onclick="exportBackup('csv')">Export CSV Backup</button>
-        </div>
-        <div class="row">
-          <input id="verifyTxId" placeholder="TID Ledger ID" />
-          <button onclick="verifyTid(true)">Approve TID</button>
-          <button class="secondary" onclick="verifyTid(false)">Reject TID</button>
-        </div>
+    <div id="adminPanel" class="card hidden">
+      <h3>Admin Controls & Backup</h3>
+      <div class="row" style="margin-bottom: 12px;">
+        <button class="action" onclick="runCashCheck()">Run 72h Cash Check</button>
+        <button class="action secondary" onclick="exportBackup('json')">Export JSON Backup</button>
+        <button class="action secondary" onclick="exportBackup('csv')">Export CSV Backup</button>
       </div>
+      <div class="row">
+        <input id="verifyTxId" placeholder="TID Ledger ID" />
+        <button class="action" onclick="verifyTid(true)">Approve TID</button>
+        <button class="action secondary" onclick="verifyTid(false)">Reject TID</button>
+      </div>
+    </div>
 
-      <div class="card">
-        <h3>Live Output</h3>
-        <pre id="outputBox">Ready.</pre>
-      </div>
+    <div class="card">
+      <h3>Live Output</h3>
+      <pre id="outputBox">Ready.</pre>
     </div>
   </div>
 
@@ -106,7 +234,27 @@
     const SUPABASE_KEY = 'sb_publishable_dKAWOHssnRKOIrQzVwKm-A_LvWvRzBT';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    let currentProfile = null;
+    function showAuthMsg(text, isError = true) {
+      const el = document.getElementById('authMsg');
+      el.textContent = text;
+      el.className = `msg ${isError ? 'err' : 'ok'}`;
+    }
+
+    function switchTab(mode) {
+      document.getElementById('authMsg').className = 'msg';
+      const isLogin = mode === 'login';
+      document.getElementById('tabLogin').classList.toggle('active', isLogin);
+      document.getElementById('tabSignup').classList.toggle('active', !isLogin);
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('signupForm').classList.toggle('hidden', isLogin);
+    }
+
+    function togglePw(inputId, btn) {
+      const inp = document.getElementById(inputId);
+      const isPw = inp.type === 'password';
+      inp.type = isPw ? 'text' : 'password';
+      btn.textContent = isPw ? 'Hide' : 'Show';
+    }
 
     function logOut(data) {
       document.getElementById('outputBox').textContent =
@@ -114,11 +262,35 @@
     }
 
     async function signIn() {
-      const email = document.getElementById('emailInput').value.trim();
-      const password = document.getElementById('passwordInput').value;
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      if (!email || !password) return showAuthMsg('Email aur password dono likhein.');
       const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) return logOut(error.message);
+      if (error) return showAuthMsg(error.message);
       await loadSession();
+    }
+
+    async function signUp() {
+      const full_name = document.getElementById('signupName').value.trim();
+      const role = document.getElementById('signupRole').value;
+      const email = document.getElementById('signupEmail').value.trim();
+      const password = document.getElementById('signupPassword').value;
+      if (!email || password.length < 6) return showAuthMsg('Valid email aur kam az kam 6 characters ka password dein.');
+      const { error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name, role } }
+      });
+      if (error) return showAuthMsg(error.message);
+      showAuthMsg('Account ban gaya. Agar email confirmation on hai to inbox check karein, warna Sign In karein.', false);
+    }
+
+    async function resetPassword() {
+      const email = document.getElementById('loginEmail').value.trim();
+      if (!email) return showAuthMsg('Pehle Email box mein apna email likhein.');
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
+      if (error) return showAuthMsg(error.message);
+      showAuthMsg('Password reset link email par bhej diya gaya hai.', false);
     }
 
     async function signOut() {
@@ -136,17 +308,14 @@
         .eq('id', user.id)
         .single();
 
-      if (error) return logOut(error.message);
-      currentProfile = profile;
+      if (error) return showAuthMsg(error.message);
 
-      document.getElementById('authCard').classList.add('hidden');
+      document.getElementById('authScreen').classList.add('hidden');
       document.getElementById('appArea').classList.remove('hidden');
-      document.getElementById('logoutBtn').classList.remove('hidden');
       document.getElementById('statusText').textContent = `${profile.full_name || user.email} (${profile.display_id || ''})`;
 
       const badge = document.getElementById('roleBadge');
-      badge.textContent = profile.role.toUpperCase();
-      badge.classList.remove('hidden');
+      badge.textContent = (profile.role || 'user').toUpperCase();
 
       document.getElementById('customerPanel').classList.toggle('hidden', profile.role !== 'customer' && profile.role !== 'admin');
       document.getElementById('providerPanel').classList.toggle('hidden', !['driver', 'worker', 'admin'].includes(profile.role));
