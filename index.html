@@ -181,7 +181,7 @@
       </div>
       <div class="row" style="flex:0 0 auto;">
         <span id="roleBadge" class="badge"></span>
-        <button class="action secondary" style="width:auto;" onclick="signOut()">Sign Out</button>
+        <button class="action secondary" style="width:auto;" type="button" onclick="signOut()">Sign Out</button>
       </div>
     </div>
 
@@ -215,10 +215,11 @@
 
       <h3 style="margin-top:0;">Customer Booking</h3>
       <div class="row" style="margin-bottom:10px;">
-        <select id="serviceType">
+        <select id="serviceType" onchange="updateSubServiceOptions()">
           <option value="ride">Ride</option>
           <option value="worker">Worker / Service</option>
         </select>
+        <select id="subServiceType"></select>
         <input id="customerPhone" type="tel" placeholder="Phone Number (03XXXXXXXXX)" />
         <input id="pickupInput" placeholder="Pickup / Area (Mailsi)" />
         <input id="dropoffInput" placeholder="Dropoff / Details" />
@@ -231,7 +232,7 @@
         </select>
         <input id="paymentTid" placeholder="TID (optional for cash)" />
         <input id="bookingNotes" placeholder="Extra landmark / notes" />
-        <button class="action" onclick="createBooking()">Book Now</button>
+        <button class="action" type="button" onclick="createBooking()">Book Now</button>
       </div>
       <label class="disclaimer">
         <input id="disclaimerCheck" type="checkbox" checked />
@@ -243,11 +244,11 @@
     <div id="providerPanel" class="card hidden">
       <h3>Driver / Worker Console</h3>
       <div class="row" style="margin-bottom: 12px;">
-        <button class="action" onclick="toggleOnline(true)">Go Online</button>
-        <button class="action secondary" onclick="toggleOnline(false)">Go Offline</button>
+        <button class="action" type="button" onclick="toggleOnline(true)">Go Online</button>
+        <button class="action secondary" type="button" onclick="toggleOnline(false)">Go Offline</button>
         <input id="tidBookingId" placeholder="Booking ID" />
         <input id="tidCode" placeholder="Easypaisa / JazzCash TID" />
-        <button class="action" onclick="submitTid()">Submit TID</button>
+        <button class="action" type="button" onclick="submitTid()">Submit TID</button>
       </div>
       <div class="row">
         <select id="kycDocType">
@@ -257,14 +258,12 @@
           <option value="license">License</option>
         </select>
         <input id="kycFileInput" type="file" accept="image/*" />
-        <button class="action" onclick="uploadCompressedKyc()">Upload Compressed KYC</button>
+        <button class="action" type="button" onclick="uploadCompressedKyc()">Upload Compressed KYC</button>
       </div>
     </div>
 
     <div id="adminPanel" class="card hidden">
       <h3>Admin Controls & Backup</h3>
-
-      <!-- App Settings: Receiving Account -->
       <div class="row" style="margin-bottom: 12px;">
         <input
           id="receivingAccountInput"
@@ -273,17 +272,16 @@
         />
         <button class="action" type="button" onclick="saveReceivingAccount()">Save Receiving Account</button>
       </div>
-
       <div class="row" style="margin-bottom: 12px;">
-        <button class="action" onclick="runCashCheck()">Run 72h Cash Check</button>
-        <button class="action secondary" onclick="loadPendingTopups()">Load Pending Top-Ups</button>
-        <button class="action secondary" onclick="exportBackup('json')">Export JSON Backup</button>
-        <button class="action secondary" onclick="exportBackup('csv')">Export CSV Backup</button>
+        <button class="action" type="button" onclick="runCashCheck()">Run 72h Cash Check</button>
+        <button class="action secondary" type="button" onclick="loadPendingTopups()">Load Pending Top-Ups</button>
+        <button class="action secondary" type="button" onclick="exportBackup('json')">Export JSON Backup</button>
+        <button class="action secondary" type="button" onclick="exportBackup('csv')">Export CSV Backup</button>
       </div>
       <div class="row" style="margin-bottom: 12px;">
-        <input id="verifyTxId" placeholder="TID Ledger ID" />
-        <button class="action" onclick="verifyTid(true)">Approve TID</button>
-        <button class="action secondary" onclick="verifyTid(false)">Reject TID</button>
+        <input id="verifyTxId" placeholder="TID Ledger ID (UUID or TID)" />
+        <button class="action" type="button" onclick="verifyTid(true)">Approve TID</button>
+        <button class="action secondary" type="button" onclick="verifyTid(false)">Reject TID</button>
       </div>
       <div style="overflow-x:auto;">
         <table>
@@ -292,6 +290,23 @@
           </thead>
           <tbody id="topupsTableBody">
             <tr><td colspan="5" style="color:var(--muted);">Click "Load Pending Top-Ups".</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="bookingsCard" class="card hidden">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <h3 style="margin:0;">Recent Bookings</h3>
+        <button class="action secondary small" type="button" onclick="loadBookings()">Refresh Bookings</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Code</th><th>Category & Type</th><th>Pickup</th><th>Phone</th><th>Payment</th><th>Status</th></tr>
+          </thead>
+          <tbody id="bookingsTableBody">
+            <tr><td colspan="6" style="color:var(--muted);">No bookings loaded yet.</td></tr>
           </tbody>
         </table>
       </div>
@@ -309,9 +324,33 @@
     const RECEIVING_ACCOUNT = 'Easypaisa / JazzCash: 03XX-XXXXXXX (Mailsi Super App)';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    const SUB_SERVICE_OPTIONS = {
+      ride: ['Bike', 'Rickshaw', 'Car'],
+      worker: ['Electrician', 'Plumber', 'AC / Appliance', 'General Labor']
+    };
+
     let currentUser = null;
     let currentProfile = null;
     let currentReceivingText = RECEIVING_ACCOUNT;
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function updateSubServiceOptions(selectedValue = '') {
+      const mainType = document.getElementById('serviceType').value;
+      const subSelect = document.getElementById('subServiceType');
+      const list = SUB_SERVICE_OPTIONS[mainType] || [];
+      subSelect.innerHTML = list.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+      if (selectedValue && list.includes(selectedValue)) {
+        subSelect.value = selectedValue;
+      }
+    }
 
     function setBoxMsg(id, text, isError = true) {
       const el = document.getElementById(id);
@@ -450,13 +489,17 @@
       badge.textContent = (profile.role || 'user').toUpperCase();
 
       const isCustomerOrAdmin = profile.role === 'customer' || profile.role === 'admin';
+      const isProviderOrAdmin = ['driver', 'worker', 'admin'].includes(profile.role);
+
       document.getElementById('customerPanel').classList.toggle('hidden', !isCustomerOrAdmin);
-      document.getElementById('providerPanel').classList.toggle('hidden', !['driver', 'worker', 'admin'].includes(profile.role));
+      document.getElementById('providerPanel').classList.toggle('hidden', !isProviderOrAdmin);
       document.getElementById('adminPanel').classList.toggle('hidden', profile.role !== 'admin');
+      document.getElementById('bookingsCard').classList.toggle('hidden', !isProviderOrAdmin);
 
       document.getElementById('kpiDisplayId').textContent = profile.display_id || '-';
       document.getElementById('kpiWallet').textContent = `${profile.wallet_balance_pkr ?? 0} PKR`;
       document.getElementById('kpiPhone').textContent = profile.phone || 'Not set';
+      updateSubServiceOptions();
       await loadReceivingAccount();
       if (profile.phone && !document.getElementById('customerPhone').value) {
         document.getElementById('customerPhone').value = profile.phone;
@@ -469,8 +512,36 @@
     }
 
     async function loadBookings() {
-      const { data, error } = await sb.from('bookings').select('*').order('created_at', { ascending: false }).limit(25);
-      logOut(error ? error.message : data);
+      const { data, error } = await sb
+        .from('bookings')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(25);
+      if (error) return logOut(error.message);
+
+      const body = document.getElementById('bookingsTableBody');
+      if (body) {
+        if (!data?.length) {
+          body.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">No bookings found.</td></tr>';
+        } else {
+          body.innerHTML = data.map(r => {
+            const category = r.service_detail
+              ? `${r.service_type || '-'} · ${r.service_detail}`
+              : (r.service_type || '-');
+            return `
+              <tr>
+                <td>${escapeHtml(r.booking_code || r.id?.slice(0, 8) || '-')}</td>
+                <td>${escapeHtml(category)}</td>
+                <td>${escapeHtml(r.pickup_area || '-')}</td>
+                <td>${escapeHtml(r.customer_phone || '-')}</td>
+                <td>${escapeHtml(r.payment_method || '-')}</td>
+                <td>${escapeHtml(r.status || '-')}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+      logOut(data);
     }
 
     async function submitWalletTopup() {
@@ -512,6 +583,8 @@
       if (!document.getElementById('disclaimerCheck').checked) {
         return setBoxMsg('bookingMsg', 'Please accept the independent contractor & liability disclaimer first.');
       }
+      const service_type = document.getElementById('serviceType').value;
+      const service_detail = document.getElementById('subServiceType').value;
       const phone = document.getElementById('customerPhone').value.trim();
       const pickup_area = document.getElementById('pickupInput').value.trim();
       const dropoff = document.getElementById('dropoffInput').value.trim();
@@ -529,7 +602,8 @@
       const payload = {
         customer_id: user.id,
         customer_phone: phone,
-        service_type: document.getElementById('serviceType').value,
+        service_type,
+        service_detail,
         pickup_area,
         notes,
         payment_method,
@@ -548,7 +622,8 @@
       document.getElementById('kpiPhone').textContent = phone;
       document.getElementById('paymentTid').value = '';
       document.getElementById('bookingNotes').value = '';
-      setBoxMsg('bookingMsg', 'Booking save ho gayi aur phone profile mein sync ho gaya.', false);
+      setBoxMsg('bookingMsg', `Booking save ho gayi (${service_type} · ${service_detail}).`, false);
+      await loadBookings();
       logOut(data);
     }
 
@@ -598,11 +673,13 @@
 
     async function verifyTid(approved) {
       const tx_id = document.getElementById('verifyTxId').value.trim();
+      if (!tx_id) return logOut('TID Ledger ID (UUID or TID) likhein.');
       const { data, error } = await sb.rpc('admin_verify_tid_entry', {
         p_entry_id: String(tx_id),
         p_approved: approved
       });
       logOut(error ? error.message : data);
+      if (!error) await loadPendingTopups();
     }
 
     async function loadPendingTopups() {
@@ -620,11 +697,11 @@
       }
       body.innerHTML = data.map(r => `
         <tr>
-          <td>${r.display_id}</td>
-          <td>${r.method}</td>
-          <td>${r.amount_pkr} PKR</td>
-          <td>${r.tid}</td>
-          <td><button class="action small" onclick="approveWalletTopup('${r.id}')">Approve</button></td>
+          <td>${escapeHtml(r.display_id)}</td>
+          <td>${escapeHtml(r.method)}</td>
+          <td>${escapeHtml(r.amount_pkr)} PKR</td>
+          <td>${escapeHtml(r.tid)}</td>
+          <td><button class="action small" type="button" onclick="approveWalletTopup('${escapeHtml(r.id)}')">Approve</button></td>
         </tr>
       `).join('');
     }
@@ -632,32 +709,45 @@
     async function approveWalletTopup(id) {
       const { error } = await sb.rpc('approve_wallet_topup', { p_topup_id: id });
       if (error) return logOut(error.message);
-      logOut('Top-up approved and wallet balance updated.');
       await loadPendingTopups();
       await loadSession();
+      logOut('Top-up approved and wallet balance updated.');
+    }
+
+    function toCsv(rows) {
+      if (!rows?.length) return 'id,status';
+      const headers = Array.from(new Set(rows.flatMap(r => Object.keys(r || {}))));
+      const cell = (v) => {
+        const s = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '');
+        const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      return [headers.map(cell).join(','), ...rows.map(r => headers.map(h => cell(r[h])).join(','))].join('\n');
     }
 
     async function exportBackup(format) {
-      const tables = ['profiles', 'wallets', 'bookings'];
+      const tables = ['profiles', 'wallet_topups', 'bookings', 'app_settings'];
       const bundle = {};
+      const warnings = [];
+
       for (const t of tables) {
-        const { data } = await sb.from(t).select('*');
-        bundle[t] = data || [];
+        const { data, error } = await sb.from(t).select('*');
+        if (error) {
+          warnings.push(`${t}: ${error.message}`);
+          bundle[t] = [];
+        } else {
+          bundle[t] = data || [];
+        }
       }
 
       let content, mime, ext;
       if (format === 'json') {
-        content = JSON.stringify(bundle, null, 2);
+        content = JSON.stringify({ exported_at: new Date().toISOString(), warnings, data: bundle }, null, 2);
         mime = 'application/json';
         ext = 'json';
       } else {
-        const rows = bundle.bookings;
-        const headers = Object.keys(rows[0] || { id: '', status: '' });
-        content = [
-          headers.join(','),
-          ...rows.map(r => headers.map(h => JSON.stringify(r[h] ?? '')).join(','))
-        ].join('\n');
-        mime = 'text/csv';
+        content = toCsv(bundle.bookings);
+        mime = 'text/csv;charset=utf-8';
         ext = 'csv';
       }
 
@@ -668,9 +758,10 @@
       a.download = `mailsi-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
       a.click();
       URL.revokeObjectURL(url);
-      logOut(`Exported ${ext.toUpperCase()} backup.`);
+      logOut(warnings.length ? `Exported ${ext.toUpperCase()} with warnings: ${warnings.join(' | ')}` : `Exported ${ext.toUpperCase()} backup.`);
     }
 
+    updateSubServiceOptions();
     loadSession();
   </script>
 </body>
