@@ -14,6 +14,7 @@
       --brand: #0f766e;
       --brand-dark: #115e59;
       --line: #e2e8f0;
+      --soft: #f8fafc;
       --err-bg: #fef2f2;
       --err: #b91c1c;
       --ok-bg: #f0fdf4;
@@ -67,13 +68,14 @@
     }
     input, select, button.action {
       width: 100%; padding: 11px 13px; border-radius: 10px;
-      border: 1px solid var(--line); font-size: 14px;
+      border: 1px solid var(--line); font-size: 14px; background: #fff; color: var(--ink);
     }
     button.action {
       background: var(--brand); color: #fff; border: 0; font-weight: 700; cursor: pointer;
     }
     button.action:hover { background: var(--brand-dark); }
-    button.secondary { background: #334155; }
+    button.secondary { background: #334155; color: #fff; }
+    button.small { width: auto; padding: 7px 12px; font-size: 12px; }
     .link-btn {
       background: none; border: 0; color: var(--brand); font-weight: 700;
       font-size: 13px; padding: 0; cursor: pointer; margin-top: 10px;
@@ -87,12 +89,24 @@
     .hidden { display: none !important; }
 
     .wrap { max-width: 980px; margin: 24px auto; padding: 0 16px; }
-    .card { background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 18px rgba(0,0,0,.14); }
+    .card {
+      background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 16px;
+      box-shadow: 0 4px 18px rgba(0,0,0,.14); border-top: 4px solid var(--brand);
+    }
     .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     .row > input, .row > select, .row > button { width: auto; flex: 1 1 160px; }
-    .badge { padding: 5px 11px; border-radius: 999px; background: #e2e8f0; font-size: 12px; font-weight: 700; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
+    .kpi {
+      background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+    }
+    .kpi small { display: block; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .kpi strong { font-size: 16px; color: var(--brand-dark); }
+    .badge { padding: 5px 11px; border-radius: 999px; background: #ccfbf1; color: #115e59; font-size: 12px; font-weight: 700; }
     .disclaimer { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #334155; margin-top: 10px; }
     .disclaimer input { width: auto; margin-top: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { color: var(--muted); }
     pre { background: #0b1020; color: #e5e7eb; padding: 12px; border-radius: 10px; overflow: auto; font-size: 12px; }
   </style>
 </head>
@@ -172,20 +186,58 @@
     </div>
 
     <div id="customerPanel" class="card hidden">
-      <h3>Customer Booking</h3>
+      <div class="row" style="justify-content:space-between;">
+        <h3 style="margin:0;">Wallet & Manual TID Top-Up</h3>
+        <button class="action secondary small" type="button" onclick="loadSession()">Refresh Balance</button>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi"><small>Account ID</small><strong id="kpiDisplayId">-</strong></div>
+        <div class="kpi"><small>Wallet Balance</small><strong id="kpiWallet">0 PKR</strong></div>
+        <div class="kpi"><small>Saved Phone</small><strong id="kpiPhone">Not set</strong></div>
+      </div>
+      <div class="row" style="margin-bottom:10px; font-size:13px; color:var(--muted);">
+        <span id="receivingLabel">Send to Easypaisa / JazzCash: 03XX-XXXXXXX</span>
+        <button class="action secondary small" type="button" onclick="copyReceiving()">Copy Number</button>
+      </div>
       <div class="row">
+        <select id="topupMethod">
+          <option value="easypaisa">Easypaisa</option>
+          <option value="jazzcash">JazzCash</option>
+          <option value="bank">Bank</option>
+        </select>
+        <input id="topupAmount" type="number" min="1" placeholder="Amount (PKR)" />
+        <input id="topupTid" type="text" placeholder="Transaction ID (TID)" />
+        <button class="action" type="button" onclick="submitWalletTopup()">Submit Top-Up</button>
+      </div>
+      <div id="topupMsg" class="msg"></div>
+
+      <hr style="border:0; border-top:1px solid var(--line); margin:18px 0;" />
+
+      <h3 style="margin-top:0;">Customer Booking</h3>
+      <div class="row" style="margin-bottom:10px;">
         <select id="serviceType">
           <option value="ride">Ride</option>
           <option value="worker">Worker / Service</option>
         </select>
+        <input id="customerPhone" type="tel" placeholder="Phone Number (03XXXXXXXXX)" />
         <input id="pickupInput" placeholder="Pickup / Area (Mailsi)" />
         <input id="dropoffInput" placeholder="Dropoff / Details" />
+      </div>
+      <div class="row">
+        <select id="paymentMethod">
+          <option value="cash">Cash</option>
+          <option value="easypaisa">Easypaisa</option>
+          <option value="jazzcash">JazzCash</option>
+        </select>
+        <input id="paymentTid" placeholder="TID (optional for cash)" />
+        <input id="bookingNotes" placeholder="Extra landmark / notes" />
         <button class="action" onclick="createBooking()">Book Now</button>
       </div>
       <label class="disclaimer">
-        <input id="disclaimerCheck" type="checkbox" />
+        <input id="disclaimerCheck" type="checkbox" checked />
         <span>I understand drivers/workers are independent contractors and the platform holds no accident or injury liability.</span>
       </label>
+      <div id="bookingMsg" class="msg"></div>
     </div>
 
     <div id="providerPanel" class="card hidden">
@@ -213,13 +265,24 @@
       <h3>Admin Controls & Backup</h3>
       <div class="row" style="margin-bottom: 12px;">
         <button class="action" onclick="runCashCheck()">Run 72h Cash Check</button>
+        <button class="action secondary" onclick="loadPendingTopups()">Load Pending Top-Ups</button>
         <button class="action secondary" onclick="exportBackup('json')">Export JSON Backup</button>
         <button class="action secondary" onclick="exportBackup('csv')">Export CSV Backup</button>
       </div>
-      <div class="row">
+      <div class="row" style="margin-bottom: 12px;">
         <input id="verifyTxId" placeholder="TID Ledger ID" />
         <button class="action" onclick="verifyTid(true)">Approve TID</button>
         <button class="action secondary" onclick="verifyTid(false)">Reject TID</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Method</th><th>Amount</th><th>TID</th><th>Action</th></tr>
+          </thead>
+          <tbody id="topupsTableBody">
+            <tr><td colspan="5" style="color:var(--muted);">Click "Load Pending Top-Ups".</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
 
@@ -232,12 +295,21 @@
   <script>
     const SUPABASE_URL = 'https://cdnxevimhsxzczoubiwv.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_dKAWOHssnRKOIrQzVwKm-A_LvWvRzBT';
+    const RECEIVING_ACCOUNT = 'Easypaisa / JazzCash: 03XX-XXXXXXX (Mailsi Super App)';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    function showAuthMsg(text, isError = true) {
-      const el = document.getElementById('authMsg');
+    let currentUser = null;
+    let currentProfile = null;
+
+    function setBoxMsg(id, text, isError = true) {
+      const el = document.getElementById(id);
+      if (!el) return;
       el.textContent = text;
       el.className = `msg ${isError ? 'err' : 'ok'}`;
+    }
+
+    function showAuthMsg(text, isError = true) {
+      setBoxMsg('authMsg', text, isError);
     }
 
     function switchTab(mode) {
@@ -259,6 +331,15 @@
     function logOut(data) {
       document.getElementById('outputBox').textContent =
         typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    }
+
+    async function copyReceiving() {
+      try {
+        await navigator.clipboard.writeText(RECEIVING_ACCOUNT);
+        logOut('Receiving account copied.');
+      } catch {
+        logOut(RECEIVING_ACCOUNT);
+      }
     }
 
     async function signIn() {
@@ -301,6 +382,7 @@
     async function loadSession() {
       const { data: { user } } = await sb.auth.getUser();
       if (!user) return;
+      currentUser = user;
 
       const { data: profile, error } = await sb
         .from('profiles')
@@ -309,6 +391,7 @@
         .single();
 
       if (error) return showAuthMsg(error.message);
+      currentProfile = profile;
 
       document.getElementById('authScreen').classList.add('hidden');
       document.getElementById('appArea').classList.remove('hidden');
@@ -317,10 +400,22 @@
       const badge = document.getElementById('roleBadge');
       badge.textContent = (profile.role || 'user').toUpperCase();
 
-      document.getElementById('customerPanel').classList.toggle('hidden', profile.role !== 'customer' && profile.role !== 'admin');
+      const isCustomerOrAdmin = profile.role === 'customer' || profile.role === 'admin';
+      document.getElementById('customerPanel').classList.toggle('hidden', !isCustomerOrAdmin);
       document.getElementById('providerPanel').classList.toggle('hidden', !['driver', 'worker', 'admin'].includes(profile.role));
       document.getElementById('adminPanel').classList.toggle('hidden', profile.role !== 'admin');
 
+      document.getElementById('kpiDisplayId').textContent = profile.display_id || '-';
+      document.getElementById('kpiWallet').textContent = `${profile.wallet_balance_pkr ?? 0} PKR`;
+      document.getElementById('kpiPhone').textContent = profile.phone || 'Not set';
+      document.getElementById('receivingLabel').textContent = `Send to ${RECEIVING_ACCOUNT}`;
+      if (profile.phone && !document.getElementById('customerPhone').value) {
+        document.getElementById('customerPhone').value = profile.phone;
+      }
+
+      if (profile.role === 'admin') {
+        await loadPendingTopups();
+      }
       await loadBookings();
     }
 
@@ -329,20 +424,83 @@
       logOut(error ? error.message : data);
     }
 
+    async function submitWalletTopup() {
+      if (!currentUser || !currentProfile) return;
+      const method = document.getElementById('topupMethod').value;
+      const amount_pkr = Number(document.getElementById('topupAmount').value);
+      const tid = document.getElementById('topupTid').value.trim().toUpperCase();
+
+      if (!amount_pkr || amount_pkr <= 0 || !tid) {
+        return setBoxMsg('topupMsg', 'Amount aur TID dono likhein.');
+      }
+
+      const { data, error } = await sb
+        .from('wallet_topups')
+        .insert({
+          user_id: currentUser.id,
+          display_id: currentProfile.display_id || currentUser.id,
+          method,
+          amount_pkr,
+          tid,
+          status: 'pending'
+        })
+        .select()
+        .single();
+
+      if (error) {
+        const msg = error.code === '23505' ? 'Yeh TID pehle use ho chuki hai.' : error.message;
+        setBoxMsg('topupMsg', msg);
+        return logOut(msg);
+      }
+
+      document.getElementById('topupAmount').value = '';
+      document.getElementById('topupTid').value = '';
+      setBoxMsg('topupMsg', 'Top-up request submit ho gayi (pending approval).', false);
+      logOut(data);
+    }
+
     async function createBooking() {
       if (!document.getElementById('disclaimerCheck').checked) {
-        return logOut('Please accept the independent contractor & liability disclaimer first.');
+        return setBoxMsg('bookingMsg', 'Please accept the independent contractor & liability disclaimer first.');
       }
+      const phone = document.getElementById('customerPhone').value.trim();
+      const pickup_area = document.getElementById('pickupInput').value.trim();
+      const dropoff = document.getElementById('dropoffInput').value.trim();
+      const payment_method = document.getElementById('paymentMethod').value;
+      const payment_tid = document.getElementById('paymentTid').value.trim().toUpperCase() || null;
+      const extraNote = document.getElementById('bookingNotes').value.trim();
+
+      if (!/^03\d{9}$/.test(phone)) {
+        return setBoxMsg('bookingMsg', 'Valid Pakistani phone number likhein (03XXXXXXXXX).');
+      }
+
       const { data: { user } } = await sb.auth.getUser();
+      const notes = [dropoff, extraNote ? `Note: ${extraNote}` : ''].filter(Boolean).join(' | ');
+
       const payload = {
         customer_id: user.id,
+        customer_phone: phone,
         service_type: document.getElementById('serviceType').value,
-        pickup_area: document.getElementById('pickupInput').value.trim(),
-        notes: document.getElementById('dropoffInput').value.trim(),
+        pickup_area,
+        notes,
+        payment_method,
+        payment_tid,
+        payment_status: payment_tid ? 'pending_verification' : 'unpaid',
         status: 'pending'
       };
+
       const { data, error } = await sb.from('bookings').insert(payload).select();
-      logOut(error ? error.message : data);
+      if (error) {
+        setBoxMsg('bookingMsg', error.message);
+        return logOut(error.message);
+      }
+
+      await sb.from('profiles').update({ phone }).eq('id', user.id);
+      document.getElementById('kpiPhone').textContent = phone;
+      document.getElementById('paymentTid').value = '';
+      document.getElementById('bookingNotes').value = '';
+      setBoxMsg('bookingMsg', 'Booking save ho gayi aur phone profile mein sync ho gaya.', false);
+      logOut(data);
     }
 
     async function toggleOnline(isOnline) {
@@ -353,7 +511,7 @@
 
     async function submitTid() {
       const booking_id = document.getElementById('tidBookingId').value.trim();
-      const tid_code = document.getElementById('tidCode').value.trim();
+      const tid_code = document.getElementById('tidCode').value.trim().toUpperCase();
       const { data, error } = await sb.from('tid_submissions').insert({ booking_id, tid_code, status: 'pending' }).select();
       logOut(error ? error.message : data);
     }
@@ -393,6 +551,38 @@
       const tx_id = document.getElementById('verifyTxId').value.trim();
       const { data, error } = await sb.rpc('admin_verify_tid_entry', { p_entry_id: tx_id, p_approved: approved });
       logOut(error ? error.message : data);
+    }
+
+    async function loadPendingTopups() {
+      const { data, error } = await sb
+        .from('wallet_topups')
+        .select('id, display_id, method, amount_pkr, tid, status')
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false });
+
+      const body = document.getElementById('topupsTableBody');
+      if (error) return logOut(error.message);
+      if (!data?.length) {
+        body.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">No pending top-ups.</td></tr>';
+        return;
+      }
+      body.innerHTML = data.map(r => `
+        <tr>
+          <td>${r.display_id}</td>
+          <td>${r.method}</td>
+          <td>${r.amount_pkr} PKR</td>
+          <td>${r.tid}</td>
+          <td><button class="action small" onclick="approveWalletTopup('${r.id}')">Approve</button></td>
+        </tr>
+      `).join('');
+    }
+
+    async function approveWalletTopup(id) {
+      const { error } = await sb.rpc('approve_wallet_topup', { p_topup_id: id });
+      if (error) return logOut(error.message);
+      logOut('Top-up approved and wallet balance updated.');
+      await loadPendingTopups();
+      await loadSession();
     }
 
     async function exportBackup(format) {
