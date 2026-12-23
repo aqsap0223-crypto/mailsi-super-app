@@ -609,7 +609,7 @@
         payment_method,
         payment_tid,
         payment_status: payment_tid ? 'pending_verification' : 'unpaid',
-        status: 'pending'
+        status: 'searching'
       };
 
       const { data, error } = await sb.from('bookings').insert(payload).select();
@@ -701,9 +701,13 @@
           <td>${escapeHtml(r.method)}</td>
           <td>${escapeHtml(r.amount_pkr)} PKR</td>
           <td>${escapeHtml(r.tid)}</td>
-          <td><button class="action small" type="button" onclick="approveWalletTopup('${escapeHtml(r.id)}')">Approve</button></td>
+          <td><button class="action small approve-topup-btn" type="button" data-id="${escapeHtml(r.id)}">Approve</button></td>
         </tr>
       `).join('');
+
+      body.querySelectorAll('.approve-topup-btn').forEach(btn => {
+        btn.addEventListener('click', () => approveWalletTopup(btn.dataset.id));
+      });
     }
 
     async function approveWalletTopup(id) {
