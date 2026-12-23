@@ -29,6 +29,7 @@
       <input id="email" type="email" placeholder="Email" />
       <input id="password" type="password" placeholder="Password" />
       <button onclick="signIn()">Sign In</button>
+      <button class="secondary" onclick="signUp()">Create Account</button>
     </div>
     <div id="sessionBox" class="row hidden">
       <span id="userSummary"></span>
@@ -109,12 +110,14 @@
   </div>
 
   <script>
-    // IMPORTANT: Apne Supabase Dashboard -> Project Settings -> API se asli values yahan paste karein
-    const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+    const SUPABASE_URL = 'https://cdnxevimhsxzczoubiwv.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_dKAWOHssnRKOIrQzVwKm-A_LvWvRzBT';
 
     const configInvalid =
-      SUPABASE_URL.includes('https://cdnxevimhsxzczoubiwv.supabase.co/rest/v1/') || SUPABASE_ANON_KEY.includes('YOUR-ANON-KEY');
+      !SUPABASE_URL ||
+      SUPABASE_URL.includes('YOUR-PROJECT') ||
+      !SUPABASE_ANON_KEY ||
+      SUPABASE_ANON_KEY.includes('YOUR-ANON-KEY');
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -155,6 +158,27 @@
         return logOut(error.message);
       }
       await loadSession();
+    }
+
+    async function signUp() {
+      if (configInvalid) {
+        const msg = 'Pehle index.html mein apna asli SUPABASE_URL aur SUPABASE_ANON_KEY lagayein.';
+        setBoxMsg('authMsg', msg);
+        return logOut(msg);
+      }
+      setBoxMsg('authMsg', '');
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      if (!email || password.length < 6) {
+        return setBoxMsg('authMsg', 'Valid email aur kam az kam 6 characters ka password likhein.');
+      }
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if (error) {
+        setBoxMsg('authMsg', error.message);
+        return logOut(error.message);
+      }
+      setBoxMsg('authMsg', 'Account ban gaya. Agar email confirmation on hai to email verify karein, warna Sign In karein.', true);
+      logOut(data);
     }
 
     async function signOut() {
