@@ -80,7 +80,7 @@
     <div id="topupsTableWrap"></div>
   </div>
 
-  <div class="card">
+  <div id="walletPanel" class="card hidden">
     <h3>Wallet &amp; Manual TID Top-Up</h3>
     <div class="row">
       <select id="topupMethod">
@@ -92,6 +92,7 @@
       <input id="topupTid" placeholder="TID" />
       <button class="ok" onclick="submitWalletTopup()">Submit Top-Up</button>
     </div>
+    <div id="walletMsg" class="msg"></div>
   </div>
 
   <div id="bookingsCard" class="card hidden">
@@ -108,8 +109,13 @@
   </div>
 
   <script>
+    // IMPORTANT: Apne Supabase Dashboard -> Project Settings -> API se asli values yahan paste karein
     const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
-    const SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
+    const SUPABASE_ANON_KEY = 'sb_publishable_dKAWOHssnRKOIrQzVwKm-A_LvWvRzBT';
+
+    const configInvalid =
+      SUPABASE_URL.includes('https://cdnxevimhsxzczoubiwv.supabase.co/rest/v1/') || SUPABASE_ANON_KEY.includes('YOUR-ANON-KEY');
+
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let currentUser = null;
@@ -128,12 +134,26 @@
       el.classList.toggle('ok', Boolean(isOk));
     }
 
+    function hideAllPanels() {
+      ['customerPanel', 'providerPanel', 'adminPanel', 'walletPanel', 'bookingsCard'].forEach(id =>
+        document.getElementById(id).classList.add('hidden')
+      );
+    }
+
     async function signIn() {
+      if (configInvalid) {
+        const msg = 'Pehle index.html mein apna asli SUPABASE_URL aur SUPABASE_ANON_KEY lagayein.';
+        setBoxMsg('authMsg', msg);
+        return logOut(msg);
+      }
       setBoxMsg('authMsg', '');
       const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
       const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) return setBoxMsg('authMsg', error.message);
+      if (error) {
+        setBoxMsg('authMsg', error.message);
+        return logOut(error.message);
+      }
       await loadSession();
     }
 
@@ -143,15 +163,24 @@
       currentProfile = null;
       document.getElementById('authBox').classList.remove('hidden');
       document.getElementById('sessionBox').classList.add('hidden');
-      ['customerPanel', 'providerPanel', 'adminPanel', 'bookingsCard'].forEach(id =>
-        document.getElementById(id).classList.add('hidden')
-      );
+      hideAllPanels();
+      setBoxMsg('authMsg', '');
+      setBoxMsg('walletMsg', '');
+      setBoxMsg('topupMsg', '');
       logOut('Signed out.');
     }
 
     async function loadSession() {
+      if (configInvalid) {
+        hideAllPanels();
+        return setBoxMsg('authMsg', 'SUPABASE_URL aur SUPABASE_ANON_KEY set karein (Supabase Dashboard -> Settings -> API).');
+      }
+
       const { data: { user }, error } = await sb.auth.getUser();
-      if (error || !user) return;
+      if (error || !user) {
+        hideAllPanels();
+        return;
+      }
       currentUser = user;
 
       const { data: profile, error: pErr } = await sb
@@ -161,6 +190,7 @@
         .single();
 
       if (pErr || !profile) {
+        hideAllPanels();
         return setBoxMsg('authMsg', pErr?.message || 'Profile not found.');
       }
       currentProfile = profile;
@@ -177,6 +207,7 @@
       document.getElementById('customerPanel').classList.toggle('hidden', !isCustomer);
       document.getElementById('providerPanel').classList.toggle('hidden', !isProvider);
       document.getElementById('adminPanel').classList.toggle('hidden', !isAdmin);
+      document.getElementById('walletPanel').classList.remove('hidden');
       document.getElementById('bookingsCard').classList.toggle('hidden', !(isCustomer || isProvider || isAdmin));
 
       await loadBookings();
@@ -239,12 +270,12 @@
     }
 
     async function submitWalletTopup() {
-      if (!currentUser || !currentProfile) return setBoxMsg('topupMsg', 'Pehle sign in karein.');
+      if (!currentUser || !currentProfile) return setBoxMsg('walletMsg', 'Pehle sign in karein.');
       const method = document.getElementById('topupMethod').value;
       const amount_pkr = Number(document.getElementById('topupAmount').value);
       const tid = document.getElementById('topupTid').value.trim().toUpperCase();
       if (!amount_pkr || amount_pkr <= 0 || !tid) {
-        return setBoxMsg('topupMsg', 'Amount aur TID dono likhein.');
+        return setBoxMsg('walletMsg', 'Amount aur TID dono likhein.');
       }
 
       const { data, error } = await sb
@@ -262,12 +293,12 @@
 
       if (error) {
         const msg = error.code === '23505' ? 'Yeh TID pehle use ho chuki hai.' : error.message;
-        setBoxMsg('topupMsg', msg);
+        setBoxMsg('walletMsg', msg);
         return logOut(msg);
       }
       document.getElementById('topupAmount').value = '';
       document.getElementById('topupTid').value = '';
-      setBoxMsg('topupMsg', `Top-up submit ho gaya (${tid}).`, true);
+      setBoxMsg('walletMsg', `Top-up submit ho gaya (${tid}). Admin se approve karein.`, true);
       if (currentProfile.role === 'admin') await loadPendingTopups();
       logOut(data);
     }
