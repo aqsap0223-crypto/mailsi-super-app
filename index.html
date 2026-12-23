@@ -1,555 +1,248 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Mailsi Super App</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    :root {
-      --bg: #0f172a;
-      --card: #ffffff;
-      --ink: #0f172a;
-      --muted: #64748b;
-      --brand: #0f766e;
-      --brand-dark: #115e59;
-      --line: #e2e8f0;
-      --soft: #f8fafc;
-      --err-bg: #fef2f2;
-      --err: #b91c1c;
-      --ok-bg: #f0fdf4;
-      --ok: #15803d;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: linear-gradient(160deg, #0f172a 0%, #134e4a 100%);
-      min-height: 100vh;
-      color: var(--ink);
-    }
-    .auth-wrap {
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 20px;
-    }
-    .auth-card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--card);
-      border-radius: 18px;
-      padding: 26px;
-      box-shadow: 0 20px 50px rgba(0,0,0,.28);
-    }
-    .brand-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-    .logo {
-      width: 44px; height: 44px; border-radius: 12px;
-      background: var(--brand); color: #fff; display: grid; place-items: center;
-      font-weight: 800; font-size: 18px;
-    }
-    .tabs {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-      background: #f1f5f9; padding: 4px; border-radius: 12px; margin-bottom: 18px;
-    }
-    .tab-btn {
-      border: 0; background: transparent; padding: 10px; border-radius: 9px;
-      font-weight: 700; color: var(--muted); cursor: pointer;
-    }
-    .tab-btn.active { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-    .field { margin-bottom: 12px; }
-    .field label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 5px; }
-    .pw-box { position: relative; display: flex; align-items: center; }
-    .pw-box input { padding-right: 68px; }
-    .pw-toggle {
-      position: absolute; right: 8px; border: 0; background: #e2e8f0;
-      color: #0f172a; font-size: 12px; font-weight: 700; padding: 5px 9px;
-      border-radius: 7px; cursor: pointer;
-    }
-    input, select, button.action {
-      width: 100%; padding: 11px 13px; border-radius: 10px;
-      border: 1px solid var(--line); font-size: 14px; background: #fff; color: var(--ink);
-    }
-    button.action {
-      background: var(--brand); color: #fff; border: 0; font-weight: 700; cursor: pointer;
-    }
-    button.action:hover { background: var(--brand-dark); }
-    button.secondary { background: #334155; color: #fff; }
-    button.small { width: auto; padding: 7px 12px; font-size: 12px; }
-    .link-btn {
-      background: none; border: 0; color: var(--brand); font-weight: 700;
-      font-size: 13px; padding: 0; cursor: pointer; margin-top: 10px;
-    }
-    .msg {
-      margin-top: 12px; padding: 10px 12px; border-radius: 10px;
-      font-size: 13px; display: none;
-    }
-    .msg.err { display: block; background: var(--err-bg); color: var(--err); }
-    .msg.ok { display: block; background: var(--ok-bg); color: var(--ok); }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 20px; background: #f5f7fb; color: #111827; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+    input, select, button { padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 14px; }
+    button { background: #0f172a; color: #fff; cursor: pointer; border: none; }
+    button.secondary { background: #475569; }
+    button.ok { background: #15803d; }
+    button.warn { background: #b91c1c; }
     .hidden { display: none !important; }
-
-    .wrap { max-width: 980px; margin: 24px auto; padding: 0 16px; }
-    .card {
-      background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 16px;
-      box-shadow: 0 4px 18px rgba(0,0,0,.14); border-top: 4px solid var(--brand);
-    }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .row > input, .row > select, .row > button { width: auto; flex: 1 1 160px; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
-    .kpi {
-      background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
-    }
-    .kpi small { display: block; color: var(--muted); font-size: 12px; font-weight: 700; }
-    .kpi strong { font-size: 16px; color: var(--brand-dark); }
-    .badge { padding: 5px 11px; border-radius: 999px; background: #ccfbf1; color: #115e59; font-size: 12px; font-weight: 700; }
-    .disclaimer { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #334155; margin-top: 10px; }
-    .disclaimer input { width: auto; margin-top: 3px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: left; }
-    th { color: var(--muted); }
-    pre { background: #0b1020; color: #e5e7eb; padding: 12px; border-radius: 10px; overflow: auto; font-size: 12px; }
+    .msg { font-size: 13px; color: #b91c1c; margin-top: 6px; }
+    .msg.ok { color: #15803d; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+    th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow: auto; max-height: 280px; font-size: 12px; }
   </style>
 </head>
 <body>
-  <div id="authScreen" class="auth-wrap">
-    <div class="auth-card">
-      <div class="brand-head">
-        <div class="logo">M</div>
-        <div>
-          <h2 style="margin:0; font-size:20px;">Mailsi Super App</h2>
-          <small style="color:var(--muted);">Rides, Workers & Admin Portal</small>
-        </div>
-      </div>
+  <div class="card">
+    <h2>Mailsi Super App</h2>
+    <div id="authBox" class="row">
+      <input id="email" type="email" placeholder="Email" />
+      <input id="password" type="password" placeholder="Password" />
+      <button onclick="signIn()">Sign In</button>
+    </div>
+    <div id="sessionBox" class="row hidden">
+      <span id="userSummary"></span>
+      <button class="secondary" onclick="loadSession()">Refresh Balance</button>
+      <button class="warn" onclick="signOut()">Sign Out</button>
+    </div>
+    <div id="authMsg" class="msg"></div>
+  </div>
 
-      <div class="tabs">
-        <button id="tabLogin" class="tab-btn active" type="button" onclick="switchTab('login')">Sign In</button>
-        <button id="tabSignup" class="tab-btn" type="button" onclick="switchTab('signup')">Create Account</button>
-      </div>
+  <div id="customerPanel" class="card hidden">
+    <h3>Customer Booking</h3>
+    <div class="row">
+      <select id="serviceType">
+        <option value="ride">Ride</option>
+        <option value="delivery">Delivery</option>
+        <option value="worker">Worker</option>
+      </select>
+      <input id="pickup" placeholder="Pickup" />
+      <input id="dropoff" placeholder="Dropoff" />
+      <input id="fare" type="number" placeholder="Estimated PKR" />
+      <button class="ok" onclick="createBooking()">Book Now</button>
+    </div>
+    <div id="bookingMsg" class="msg"></div>
+  </div>
 
-      <div id="loginForm">
-        <div class="field">
-          <label>Email</label>
-          <input id="loginEmail" type="email" placeholder="name@example.com" autocomplete="email" />
-        </div>
-        <div class="field">
-          <label>Password</label>
-          <div class="pw-box">
-            <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password" />
-            <button class="pw-toggle" type="button" onclick="togglePw('loginPassword', this)">Show</button>
-          </div>
-        </div>
-        <button class="action" type="button" onclick="signIn()">Sign In</button>
-        <button class="link-btn" type="button" onclick="resetPassword()">Forgot password? Send reset email</button>
-      </div>
+  <div id="providerPanel" class="card hidden">
+    <h3>Driver / Worker Console</h3>
+    <div class="row">
+      <input id="tidBookingId" placeholder="Booking ID" />
+      <input id="tidCode" placeholder="TID Code" />
+      <button onclick="submitTid()">Submit TID</button>
+    </div>
+    <div id="tidMsg" class="msg"></div>
+  </div>
 
-      <div id="signupForm" class="hidden">
-        <div class="field">
-          <label>Full Name</label>
-          <input id="signupName" type="text" placeholder="Full Name" />
-        </div>
-        <div class="field">
-          <label>Account Type</label>
-          <select id="signupRole">
-            <option value="customer">Customer</option>
-            <option value="driver">Driver</option>
-            <option value="worker">Worker</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Email</label>
-          <input id="signupEmail" type="email" placeholder="name@example.com" />
-        </div>
-        <div class="field">
-          <label>Password (min 6 chars)</label>
-          <div class="pw-box">
-            <input id="signupPassword" type="password" placeholder="Create password" />
-            <button class="pw-toggle" type="button" onclick="togglePw('signupPassword', this)">Show</button>
-          </div>
-        </div>
-        <button class="action" type="button" onclick="signUp()">Create Account</button>
-      </div>
+  <div id="adminPanel" class="card hidden">
+    <h3>Admin Controls</h3>
+    <div class="row">
+      <button onclick="loadPendingTopups()">Load Pending Top-Ups</button>
+      <button class="secondary" onclick="exportJson()">Export JSON</button>
+      <button class="secondary" onclick="exportCsv()">Export CSV</button>
+    </div>
+    <div class="row">
+      <input id="verifyTxId" placeholder="TID Ledger ID (UUID only)" style="min-width:260px;" />
+      <button class="ok" onclick="verifyTid(true)">Approve TID</button>
+      <button class="warn" onclick="verifyTid(false)">Reject TID</button>
+    </div>
+    <div id="topupMsg" class="msg"></div>
+    <div id="topupsTableWrap"></div>
+  </div>
 
-      <div id="authMsg" class="msg"></div>
+  <div class="card">
+    <h3>Wallet &amp; Manual TID Top-Up</h3>
+    <div class="row">
+      <select id="topupMethod">
+        <option value="easypaisa">Easypaisa</option>
+        <option value="jazzcash">JazzCash</option>
+        <option value="bank">Bank</option>
+      </select>
+      <input id="topupAmount" type="number" placeholder="Amount PKR" />
+      <input id="topupTid" placeholder="TID" />
+      <button class="ok" onclick="submitWalletTopup()">Submit Top-Up</button>
     </div>
   </div>
 
-  <div id="appArea" class="wrap hidden">
-    <div class="card row" style="justify-content: space-between;">
-      <div>
-        <h2 style="margin:0;">Mailsi Super App</h2>
-        <small id="statusText">Signed in</small>
-      </div>
-      <div class="row" style="flex:0 0 auto;">
-        <span id="roleBadge" class="badge"></span>
-        <button class="action secondary" style="width:auto;" type="button" onclick="signOut()">Sign Out</button>
-      </div>
+  <div id="bookingsCard" class="card hidden">
+    <div class="row">
+      <h3 style="margin:0;">Bookings</h3>
+      <button class="secondary" onclick="loadBookings()">Refresh Bookings</button>
     </div>
+    <div id="bookingsTableWrap"></div>
+  </div>
 
-    <div id="customerPanel" class="card hidden">
-      <div class="row" style="justify-content:space-between;">
-        <h3 style="margin:0;">Wallet & Manual TID Top-Up</h3>
-        <button class="action secondary small" type="button" onclick="loadSession()">Refresh Balance</button>
-      </div>
-      <div class="kpi-grid">
-        <div class="kpi"><small>Account ID</small><strong id="kpiDisplayId">-</strong></div>
-        <div class="kpi"><small>Wallet Balance</small><strong id="kpiWallet">0 PKR</strong></div>
-        <div class="kpi"><small>Saved Phone</small><strong id="kpiPhone">Not set</strong></div>
-      </div>
-      <div class="row" style="margin-bottom:10px; font-size:13px; color:var(--muted);">
-        <span id="receivingLabel">Send to Easypaisa / JazzCash: 03XX-XXXXXXX</span>
-        <button class="action secondary small" type="button" onclick="copyReceiving()">Copy Number</button>
-      </div>
-      <div class="row">
-        <select id="topupMethod">
-          <option value="easypaisa">Easypaisa</option>
-          <option value="jazzcash">JazzCash</option>
-          <option value="bank">Bank</option>
-        </select>
-        <input id="topupAmount" type="number" min="1" placeholder="Amount (PKR)" />
-        <input id="topupTid" type="text" placeholder="Transaction ID (TID)" />
-        <button class="action" type="button" onclick="submitWalletTopup()">Submit Top-Up</button>
-      </div>
-      <div id="topupMsg" class="msg"></div>
-
-      <hr style="border:0; border-top:1px solid var(--line); margin:18px 0;" />
-
-      <h3 style="margin-top:0;">Customer Booking</h3>
-      <div class="row" style="margin-bottom:10px;">
-        <select id="serviceType" onchange="updateSubServiceOptions()">
-          <option value="ride">Ride</option>
-          <option value="worker">Worker / Service</option>
-        </select>
-        <select id="subServiceType"></select>
-        <input id="customerPhone" type="tel" placeholder="Phone Number (03XXXXXXXXX)" />
-        <input id="pickupInput" placeholder="Pickup / Area (Mailsi)" />
-        <input id="dropoffInput" placeholder="Dropoff / Details" />
-      </div>
-      <div class="row">
-        <select id="paymentMethod">
-          <option value="cash">Cash</option>
-          <option value="easypaisa">Easypaisa</option>
-          <option value="jazzcash">JazzCash</option>
-        </select>
-        <input id="paymentTid" placeholder="TID (optional for cash)" />
-        <input id="bookingNotes" placeholder="Extra landmark / notes" />
-        <button class="action" type="button" onclick="createBooking()">Book Now</button>
-      </div>
-      <label class="disclaimer">
-        <input id="disclaimerCheck" type="checkbox" checked />
-        <span>I understand drivers/workers are independent contractors and the platform holds no accident or injury liability.</span>
-      </label>
-      <div id="bookingMsg" class="msg"></div>
-    </div>
-
-    <div id="providerPanel" class="card hidden">
-      <h3>Driver / Worker Console</h3>
-      <div class="row" style="margin-bottom: 12px;">
-        <button class="action" type="button" onclick="toggleOnline(true)">Go Online</button>
-        <button class="action secondary" type="button" onclick="toggleOnline(false)">Go Offline</button>
-        <input id="tidBookingId" placeholder="Booking ID" />
-        <input id="tidCode" placeholder="Easypaisa / JazzCash TID" />
-        <button class="action" type="button" onclick="submitTid()">Submit TID</button>
-      </div>
-      <div class="row">
-        <select id="kycDocType">
-          <option value="cnic_front">CNIC Front</option>
-          <option value="cnic_back">CNIC Back</option>
-          <option value="selfie">Selfie</option>
-          <option value="license">License</option>
-        </select>
-        <input id="kycFileInput" type="file" accept="image/*" />
-        <button class="action" type="button" onclick="uploadCompressedKyc()">Upload Compressed KYC</button>
-      </div>
-    </div>
-
-    <div id="adminPanel" class="card hidden">
-      <h3>Admin Controls & Backup</h3>
-      <div class="row" style="margin-bottom: 12px;">
-        <input
-          id="receivingAccountInput"
-          type="text"
-          placeholder="Easypaisa / JazzCash: 0300-1234567 (Mailsi Super App)"
-        />
-        <button class="action" type="button" onclick="saveReceivingAccount()">Save Receiving Account</button>
-      </div>
-      <div class="row" style="margin-bottom: 12px;">
-        <button class="action" type="button" onclick="runCashCheck()">Run 72h Cash Check</button>
-        <button class="action secondary" type="button" onclick="loadPendingTopups()">Load Pending Top-Ups</button>
-        <button class="action secondary" type="button" onclick="exportBackup('json')">Export JSON Backup</button>
-        <button class="action secondary" type="button" onclick="exportBackup('csv')">Export CSV Backup</button>
-      </div>
-      <div class="row" style="margin-bottom: 12px;">
-        <input id="verifyTxId" placeholder="TID Ledger ID (UUID or TID)" />
-        <button class="action" type="button" onclick="verifyTid(true)">Approve TID</button>
-        <button class="action secondary" type="button" onclick="verifyTid(false)">Reject TID</button>
-      </div>
-      <div style="overflow-x:auto;">
-        <table>
-          <thead>
-            <tr><th>ID</th><th>Method</th><th>Amount</th><th>TID</th><th>Action</th></tr>
-          </thead>
-          <tbody id="topupsTableBody">
-            <tr><td colspan="5" style="color:var(--muted);">Click "Load Pending Top-Ups".</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div id="bookingsCard" class="card hidden">
-      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
-        <h3 style="margin:0;">Recent Bookings</h3>
-        <button class="action secondary small" type="button" onclick="loadBookings()">Refresh Bookings</button>
-      </div>
-      <div style="overflow-x:auto;">
-        <table>
-          <thead>
-            <tr><th>Code</th><th>Category & Type</th><th>Pickup</th><th>Phone</th><th>Payment</th><th>Status</th></tr>
-          </thead>
-          <tbody id="bookingsTableBody">
-            <tr><td colspan="6" style="color:var(--muted);">No bookings loaded yet.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>Live Output</h3>
-      <pre id="outputBox">Ready.</pre>
-    </div>
+  <div class="card">
+    <h3>Live Output</h3>
+    <pre id="output">Ready.</pre>
   </div>
 
   <script>
-    const SUPABASE_URL = 'https://cdnxevimhsxzczoubiwv.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_dKAWOHssnRKOIrQzVwKm-A_LvWvRzBT';
-    const RECEIVING_ACCOUNT = 'Easypaisa / JazzCash: 03XX-XXXXXXX (Mailsi Super App)';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-    const SUB_SERVICE_OPTIONS = {
-      ride: ['Bike', 'Rickshaw', 'Car'],
-      worker: ['Electrician', 'Plumber', 'AC / Appliance', 'General Labor']
-    };
+    const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let currentUser = null;
     let currentProfile = null;
-    let currentReceivingText = RECEIVING_ACCOUNT;
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-    function escapeHtml(value) {
-      return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+    function logOut(payload) {
+      document.getElementById('output').textContent =
+        typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
     }
 
-    function updateSubServiceOptions(selectedValue = '') {
-      const mainType = document.getElementById('serviceType').value;
-      const subSelect = document.getElementById('subServiceType');
-      const list = SUB_SERVICE_OPTIONS[mainType] || [];
-      subSelect.innerHTML = list.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
-      if (selectedValue && list.includes(selectedValue)) {
-        subSelect.value = selectedValue;
-      }
-    }
-
-    function setBoxMsg(id, text, isError = true) {
+    function setBoxMsg(id, text, isOk = false) {
       const el = document.getElementById(id);
       if (!el) return;
-      el.textContent = text;
-      el.className = `msg ${isError ? 'err' : 'ok'}`;
-    }
-
-    function showAuthMsg(text, isError = true) {
-      setBoxMsg('authMsg', text, isError);
-    }
-
-    function switchTab(mode) {
-      document.getElementById('authMsg').className = 'msg';
-      const isLogin = mode === 'login';
-      document.getElementById('tabLogin').classList.toggle('active', isLogin);
-      document.getElementById('tabSignup').classList.toggle('active', !isLogin);
-      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
-      document.getElementById('signupForm').classList.toggle('hidden', isLogin);
-    }
-
-    function togglePw(inputId, btn) {
-      const inp = document.getElementById(inputId);
-      const isPw = inp.type === 'password';
-      inp.type = isPw ? 'text' : 'password';
-      btn.textContent = isPw ? 'Hide' : 'Show';
-    }
-
-    function logOut(data) {
-      document.getElementById('outputBox').textContent =
-        typeof data === 'string' ? data : JSON.stringify(data, null, 2);
-    }
-
-    async function loadReceivingAccount() {
-      const { data, error } = await sb
-        .from('app_settings')
-        .select('value')
-        .eq('key', 'receiving_account')
-        .maybeSingle();
-
-      if (error) {
-        logOut('Settings load warning: ' + error.message);
-      }
-
-      currentReceivingText = data?.value || RECEIVING_ACCOUNT;
-      document.getElementById('receivingLabel').textContent = `Send to ${currentReceivingText}`;
-
-      const inp = document.getElementById('receivingAccountInput');
-      if (inp && document.activeElement !== inp) {
-        inp.value = currentReceivingText;
-      }
-    }
-
-    async function saveReceivingAccount() {
-      const inp = document.getElementById('receivingAccountInput');
-      const value = inp?.value.trim();
-      if (!value) return logOut('Receiving account number likhein.');
-
-      const { error } = await sb
-        .from('app_settings')
-        .upsert(
-          { key: 'receiving_account', value, updated_at: new Date().toISOString() },
-          { onConflict: 'key' }
-        );
-
-      if (error) return logOut(error.message);
-      await loadReceivingAccount();
-      logOut('Receiving account updated: ' + value);
-    }
-
-    async function copyReceiving() {
-      try {
-        await navigator.clipboard.writeText(currentReceivingText);
-        logOut('Receiving account copied.');
-      } catch {
-        logOut(currentReceivingText);
-      }
+      el.textContent = text || '';
+      el.classList.toggle('ok', Boolean(isOk));
     }
 
     async function signIn() {
-      const email = document.getElementById('loginEmail').value.trim();
-      const password = document.getElementById('loginPassword').value;
-      if (!email || !password) return showAuthMsg('Email aur password dono likhein.');
+      setBoxMsg('authMsg', '');
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
       const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) return showAuthMsg(error.message);
+      if (error) return setBoxMsg('authMsg', error.message);
       await loadSession();
-    }
-
-    async function signUp() {
-      const full_name = document.getElementById('signupName').value.trim();
-      const role = document.getElementById('signupRole').value;
-      const email = document.getElementById('signupEmail').value.trim();
-      const password = document.getElementById('signupPassword').value;
-      if (!email || password.length < 6) return showAuthMsg('Valid email aur kam az kam 6 characters ka password dein.');
-      const { error } = await sb.auth.signUp({
-        email,
-        password,
-        options: { data: { full_name, role } }
-      });
-      if (error) return showAuthMsg(error.message);
-      showAuthMsg('Account ban gaya. Agar email confirmation on hai to inbox check karein, warna Sign In karein.', false);
-    }
-
-    async function resetPassword() {
-      const email = document.getElementById('loginEmail').value.trim();
-      if (!email) return showAuthMsg('Pehle Email box mein apna email likhein.');
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
-      if (error) return showAuthMsg(error.message);
-      showAuthMsg('Password reset link email par bhej diya gaya hai.', false);
     }
 
     async function signOut() {
       await sb.auth.signOut();
-      location.reload();
+      currentUser = null;
+      currentProfile = null;
+      document.getElementById('authBox').classList.remove('hidden');
+      document.getElementById('sessionBox').classList.add('hidden');
+      ['customerPanel', 'providerPanel', 'adminPanel', 'bookingsCard'].forEach(id =>
+        document.getElementById(id).classList.add('hidden')
+      );
+      logOut('Signed out.');
     }
 
     async function loadSession() {
-      const { data: { user } } = await sb.auth.getUser();
-      if (!user) return;
+      const { data: { user }, error } = await sb.auth.getUser();
+      if (error || !user) return;
       currentUser = user;
 
-      const { data: profile, error } = await sb
+      const { data: profile, error: pErr } = await sb
         .from('profiles')
-        .select('*')
+        .select('id, role, display_id, wallet_balance_pkr')
         .eq('id', user.id)
         .single();
 
-      if (error) return showAuthMsg(error.message);
+      if (pErr || !profile) {
+        return setBoxMsg('authMsg', pErr?.message || 'Profile not found.');
+      }
       currentProfile = profile;
 
-      document.getElementById('authScreen').classList.add('hidden');
-      document.getElementById('appArea').classList.remove('hidden');
-      document.getElementById('statusText').textContent = `${profile.full_name || user.email} (${profile.display_id || ''})`;
+      document.getElementById('authBox').classList.add('hidden');
+      document.getElementById('sessionBox').classList.remove('hidden');
+      document.getElementById('userSummary').textContent =
+        `${profile.display_id || user.email} | Role: ${profile.role} | Balance: PKR ${profile.wallet_balance_pkr ?? 0}`;
 
-      const badge = document.getElementById('roleBadge');
-      badge.textContent = (profile.role || 'user').toUpperCase();
+      const isCustomer = profile.role === 'customer';
+      const isProvider = ['driver', 'worker'].includes(profile.role);
+      const isAdmin = profile.role === 'admin';
 
-      const isCustomerOrAdmin = profile.role === 'customer' || profile.role === 'admin';
-      const isProviderOrAdmin = ['driver', 'worker', 'admin'].includes(profile.role);
+      document.getElementById('customerPanel').classList.toggle('hidden', !isCustomer);
+      document.getElementById('providerPanel').classList.toggle('hidden', !isProvider);
+      document.getElementById('adminPanel').classList.toggle('hidden', !isAdmin);
+      document.getElementById('bookingsCard').classList.toggle('hidden', !(isCustomer || isProvider || isAdmin));
 
-      document.getElementById('customerPanel').classList.toggle('hidden', !isCustomerOrAdmin);
-      document.getElementById('providerPanel').classList.toggle('hidden', !isProviderOrAdmin);
-      document.getElementById('adminPanel').classList.toggle('hidden', profile.role !== 'admin');
-      document.getElementById('bookingsCard').classList.toggle('hidden', !isProviderOrAdmin);
-
-      document.getElementById('kpiDisplayId').textContent = profile.display_id || '-';
-      document.getElementById('kpiWallet').textContent = `${profile.wallet_balance_pkr ?? 0} PKR`;
-      document.getElementById('kpiPhone').textContent = profile.phone || 'Not set';
-      updateSubServiceOptions();
-      await loadReceivingAccount();
-      if (profile.phone && !document.getElementById('customerPhone').value) {
-        document.getElementById('customerPhone').value = profile.phone;
-      }
-
-      if (profile.role === 'admin') {
-        await loadPendingTopups();
-      }
       await loadBookings();
+      if (isAdmin) await loadPendingTopups();
+    }
+
+    async function createBooking() {
+      if (!currentUser) return setBoxMsg('bookingMsg', 'Session expired. Sign in again.');
+      const payload = {
+        customer_id: currentUser.id,
+        service_type: document.getElementById('serviceType').value,
+        pickup: document.getElementById('pickup').value.trim(),
+        dropoff: document.getElementById('dropoff').value.trim(),
+        estimated_amount: Number(document.getElementById('fare').value) || 0,
+        payment_mode: 'wallet',
+        status: 'searching'
+      };
+      const { data, error } = await sb.from('bookings').insert(payload).select().single();
+      if (error) {
+        setBoxMsg('bookingMsg', error.message);
+        return logOut(error.message);
+      }
+      setBoxMsg('bookingMsg', `Booking created: ${data.id}`, true);
+      await loadBookings();
+      logOut(data);
     }
 
     async function loadBookings() {
       const { data, error } = await sb
         .from('bookings')
-        .select('*')
+        .select('id, service_type, pickup, dropoff, estimated_amount, status, created_at')
         .order('created_at', { ascending: false })
         .limit(25);
       if (error) return logOut(error.message);
 
-      const body = document.getElementById('bookingsTableBody');
-      if (body) {
-        if (!data?.length) {
-          body.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">No bookings found.</td></tr>';
-        } else {
-          body.innerHTML = data.map(r => {
-            const category = r.service_detail
-              ? `${r.service_type || '-'} · ${r.service_detail}`
-              : (r.service_type || '-');
-            return `
-              <tr>
-                <td>${escapeHtml(r.booking_code || r.id?.slice(0, 8) || '-')}</td>
-                <td>${escapeHtml(category)}</td>
-                <td>${escapeHtml(r.pickup_area || '-')}</td>
-                <td>${escapeHtml(r.customer_phone || '-')}</td>
-                <td>${escapeHtml(r.payment_method || '-')}</td>
-                <td>${escapeHtml(r.status || '-')}</td>
-              </tr>
-            `;
-          }).join('');
-        }
+      const rows = (data || []).map(b =>
+        `<tr><td>${b.id}</td><td>${b.service_type}</td><td>${b.pickup || ''} → ${b.dropoff || ''}</td><td>${b.estimated_amount}</td><td>${b.status}</td></tr>`
+      ).join('');
+      document.getElementById('bookingsTableWrap').innerHTML =
+        `<table><thead><tr><th>ID</th><th>Type</th><th>Route</th><th>Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No bookings</td></tr>'}</tbody></table>`;
+    }
+
+    async function submitTid() {
+      if (!currentUser) return setBoxMsg('tidMsg', 'Sign in first.');
+      const booking_id = document.getElementById('tidBookingId').value.trim();
+      const tid_code = document.getElementById('tidCode').value.trim().toUpperCase();
+      if (!booking_id || !tid_code) return setBoxMsg('tidMsg', 'Booking ID aur TID likhein.');
+
+      const { data, error } = await sb
+        .from('tid_submissions')
+        .insert({ booking_id, tid_code, submitted_by: currentUser.id, status: 'pending' })
+        .select()
+        .single();
+      if (error) {
+        setBoxMsg('tidMsg', error.message);
+        return logOut(error.message);
       }
+      setBoxMsg('tidMsg', 'TID submitted.', true);
       logOut(data);
     }
 
     async function submitWalletTopup() {
-      if (!currentUser || !currentProfile) return;
+      if (!currentUser || !currentProfile) return setBoxMsg('topupMsg', 'Pehle sign in karein.');
       const method = document.getElementById('topupMethod').value;
       const amount_pkr = Number(document.getElementById('topupAmount').value);
       const tid = document.getElementById('topupTid').value.trim().toUpperCase();
-
       if (!amount_pkr || amount_pkr <= 0 || !tid) {
         return setBoxMsg('topupMsg', 'Amount aur TID dono likhein.');
       }
@@ -572,200 +265,88 @@
         setBoxMsg('topupMsg', msg);
         return logOut(msg);
       }
-
       document.getElementById('topupAmount').value = '';
       document.getElementById('topupTid').value = '';
-      setBoxMsg('topupMsg', 'Top-up request submit ho gayi (pending approval).', false);
+      setBoxMsg('topupMsg', `Top-up submit ho gaya (${tid}).`, true);
+      if (currentProfile.role === 'admin') await loadPendingTopups();
       logOut(data);
-    }
-
-    async function createBooking() {
-      if (!document.getElementById('disclaimerCheck').checked) {
-        return setBoxMsg('bookingMsg', 'Please accept the independent contractor & liability disclaimer first.');
-      }
-      const service_type = document.getElementById('serviceType').value;
-      const service_detail = document.getElementById('subServiceType').value;
-      const phone = document.getElementById('customerPhone').value.trim();
-      const pickup_area = document.getElementById('pickupInput').value.trim();
-      const dropoff = document.getElementById('dropoffInput').value.trim();
-      const payment_method = document.getElementById('paymentMethod').value;
-      const payment_tid = document.getElementById('paymentTid').value.trim().toUpperCase() || null;
-      const extraNote = document.getElementById('bookingNotes').value.trim();
-
-      if (!/^03\d{9}$/.test(phone)) {
-        return setBoxMsg('bookingMsg', 'Valid Pakistani phone number likhein (03XXXXXXXXX).');
-      }
-
-      const { data: { user } } = await sb.auth.getUser();
-      const notes = [dropoff, extraNote ? `Note: ${extraNote}` : ''].filter(Boolean).join(' | ');
-
-      const payload = {
-        customer_id: user.id,
-        customer_phone: phone,
-        service_type,
-        service_detail,
-        pickup_area,
-        notes,
-        payment_method,
-        payment_tid,
-        payment_status: payment_tid ? 'pending_verification' : 'unpaid',
-        status: 'searching'
-      };
-
-      const { data, error } = await sb.from('bookings').insert(payload).select();
-      if (error) {
-        setBoxMsg('bookingMsg', error.message);
-        return logOut(error.message);
-      }
-
-      await sb.from('profiles').update({ phone }).eq('id', user.id);
-      document.getElementById('kpiPhone').textContent = phone;
-      document.getElementById('paymentTid').value = '';
-      document.getElementById('bookingNotes').value = '';
-      setBoxMsg('bookingMsg', `Booking save ho gayi (${service_type} · ${service_detail}).`, false);
-      await loadBookings();
-      logOut(data);
-    }
-
-    async function toggleOnline(isOnline) {
-      const { data: { user } } = await sb.auth.getUser();
-      const { data, error } = await sb.from('profiles').update({ is_online: isOnline }).eq('id', user.id).select();
-      logOut(error ? error.message : data);
-    }
-
-    async function submitTid() {
-      const booking_id = document.getElementById('tidBookingId').value.trim();
-      const tid_code = document.getElementById('tidCode').value.trim().toUpperCase();
-      const { data, error } = await sb.from('tid_submissions').insert({ booking_id, tid_code, status: 'pending' }).select();
-      logOut(error ? error.message : data);
-    }
-
-    async function compressImage(file, maxWidth = 1024, quality = 0.72) {
-      const bitmap = await createImageBitmap(file);
-      const scale = Math.min(1, maxWidth / bitmap.width);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(bitmap.width * scale);
-      canvas.height = Math.round(bitmap.height * scale);
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-    }
-
-    async function uploadCompressedKyc() {
-      const file = document.getElementById('kycFileInput').files[0];
-      if (!file) return logOut('Select a KYC image first.');
-      const { data: { user } } = await sb.auth.getUser();
-      const docType = document.getElementById('kycDocType').value;
-      const blob = await compressImage(file);
-      const path = `${user.id}/${docType}-${Date.now()}.jpg`;
-
-      const { data, error } = await sb.storage
-        .from('kyc-private')
-        .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
-
-      logOut(error ? error.message : data);
-    }
-
-    async function runCashCheck() {
-      const { data, error } = await sb.rpc('run_72h_cash_block_check');
-      logOut(error ? error.message : { checked: data });
-    }
-
-    async function verifyTid(approved) {
-      const tx_id = document.getElementById('verifyTxId').value.trim();
-      if (!tx_id) return logOut('TID Ledger ID (UUID or TID) likhein.');
-      const { data, error } = await sb.rpc('admin_verify_tid_entry', {
-        p_entry_id: String(tx_id),
-        p_approved: approved
-      });
-      logOut(error ? error.message : data);
-      if (!error) await loadPendingTopups();
     }
 
     async function loadPendingTopups() {
       const { data, error } = await sb
         .from('wallet_topups')
-        .select('id, display_id, method, amount_pkr, tid, status')
+        .select('id, display_id, method, amount_pkr, tid, status, created_at')
         .eq('status', 'pending')
         .order('created_at', { ascending: false });
 
-      const body = document.getElementById('topupsTableBody');
-      if (error) return logOut(error.message);
-      if (!data?.length) {
-        body.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">No pending top-ups.</td></tr>';
-        return;
+      if (error) {
+        setBoxMsg('topupMsg', error.message);
+        return logOut(error.message);
       }
-      body.innerHTML = data.map(r => `
-        <tr>
-          <td>${escapeHtml(r.display_id)}</td>
-          <td>${escapeHtml(r.method)}</td>
-          <td>${escapeHtml(r.amount_pkr)} PKR</td>
-          <td>${escapeHtml(r.tid)}</td>
-          <td><button class="action small approve-topup-btn" type="button" data-id="${escapeHtml(r.id)}">Approve</button></td>
-        </tr>
-      `).join('');
 
-      body.querySelectorAll('.approve-topup-btn').forEach(btn => {
-        btn.addEventListener('click', () => approveWalletTopup(btn.dataset.id));
-      });
+      const rows = (data || []).map(t =>
+        `<tr><td>${t.id}</td><td>${t.display_id || ''}</td><td>${t.method}</td><td>${t.amount_pkr}</td><td>${t.tid}</td><td><button class="ok" onclick="approveWalletTopup('${t.id}')">Approve</button></td></tr>`
+      ).join('');
+      document.getElementById('topupsTableWrap').innerHTML =
+        `<table><thead><tr><th>ID</th><th>User</th><th>Method</th><th>PKR</th><th>TID</th><th>Action</th></tr></thead><tbody>${rows || '<tr><td colspan="6">No pending top-ups</td></tr>'}</tbody></table>`;
     }
 
     async function approveWalletTopup(id) {
-      const { error } = await sb.rpc('approve_wallet_topup', { p_topup_id: id });
-      if (error) return logOut(error.message);
+      if (!id) return setBoxMsg('topupMsg', 'Top-up ID missing hai.');
+      const { data, error } = await sb.rpc('approve_wallet_topup', { p_topup_id: id });
+      if (error) {
+        setBoxMsg('topupMsg', `Approve error: ${error.message}`);
+        return logOut(error.message);
+      }
       await loadPendingTopups();
       await loadSession();
-      logOut('Top-up approved and wallet balance updated.');
+      setBoxMsg('topupMsg', 'Top-up approved aur balance update ho gaya.', true);
+      logOut(data || 'Approved');
     }
 
-    function toCsv(rows) {
-      if (!rows?.length) return 'id,status';
-      const headers = Array.from(new Set(rows.flatMap(r => Object.keys(r || {}))));
-      const cell = (v) => {
-        const s = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '');
-        const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-        return `"${safe.replace(/"/g, '""')}"`;
-      };
-      return [headers.map(cell).join(','), ...rows.map(r => headers.map(h => cell(r[h])).join(','))].join('\n');
+    async function verifyTid(approved) {
+      const entryId = document.getElementById('verifyTxId').value.trim();
+      if (!UUID_RE.test(entryId)) {
+        const msg = 'Invalid TID Ledger ID format (valid UUID paste karein).';
+        setBoxMsg('topupMsg', msg);
+        return logOut(msg);
+      }
+      const { data, error } = await sb.rpc('admin_verify_tid_entry', {
+        p_entry_id: entryId,
+        p_approved: approved
+      });
+      if (error) {
+        setBoxMsg('topupMsg', error.message);
+        return logOut(error.message);
+      }
+      setBoxMsg('topupMsg', approved ? 'TID approved.' : 'TID rejected.', approved);
+      logOut(data || 'Done');
     }
 
-    async function exportBackup(format) {
-      const tables = ['profiles', 'wallet_topups', 'bookings', 'app_settings'];
-      const bundle = {};
-      const warnings = [];
-
-      for (const t of tables) {
-        const { data, error } = await sb.from(t).select('*');
-        if (error) {
-          warnings.push(`${t}: ${error.message}`);
-          bundle[t] = [];
-        } else {
-          bundle[t] = data || [];
-        }
-      }
-
-      let content, mime, ext;
-      if (format === 'json') {
-        content = JSON.stringify({ exported_at: new Date().toISOString(), warnings, data: bundle }, null, 2);
-        mime = 'application/json';
-        ext = 'json';
-      } else {
-        content = toCsv(bundle.bookings);
-        mime = 'text/csv;charset=utf-8';
-        ext = 'csv';
-      }
-
-      const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
+    async function exportJson() {
+      const { data, error } = await sb.from('wallet_topups').select('*').order('created_at', { ascending: false });
+      if (error) return logOut(error.message);
+      const blob = new Blob([JSON.stringify(data || [], null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
-      a.href = url;
-      a.download = `mailsi-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
+      a.href = URL.createObjectURL(blob);
+      a.download = 'wallet_topups.json';
       a.click();
-      URL.revokeObjectURL(url);
-      logOut(warnings.length ? `Exported ${ext.toUpperCase()} with warnings: ${warnings.join(' | ')}` : `Exported ${ext.toUpperCase()} backup.`);
     }
 
-    updateSubServiceOptions();
+    async function exportCsv() {
+      const { data, error } = await sb.from('wallet_topups').select('*').order('created_at', { ascending: false });
+      if (error) return logOut(error.message);
+      const rows = data || [];
+      if (!rows.length) return logOut('No rows to export.');
+      const headers = Object.keys(rows[0]);
+      const csv = [headers.join(','), ...rows.map(r => headers.map(h => JSON.stringify(r[h] ?? '')).join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'wallet_topups.csv';
+      a.click();
+    }
+
     loadSession();
   </script>
 </body>
