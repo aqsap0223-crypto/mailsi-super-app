@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mailsi Super App</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #111827; }
+    .wrap { max-width: 980px; margin: 24px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 14px; }
+    button { background: #0f766e; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #374151; }
+    .hidden { display: none; }
+    .badge { padding: 4px 10px; border-radius: 999px; background: #e5e7eb; font-size: 12px; font-weight: 600; }
+    .disclaimer { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #374151; margin-top: 10px; }
+    pre { background: #0b1020; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card row" style="justify-content: space-between;">
+      <div>
+        <h2 style="margin:0;">Mailsi Super App</h2>
+        <small id="statusText">Not signed in</small>
+      </div>
+      <div class="row">
+        <span id="roleBadge" class="badge hidden"></span>
+        <button id="logoutBtn" class="secondary hidden" onclick="signOut()">Sign Out</button>
+      </div>
+    </div>
+
+    <div id="authCard" class="card">
+      <h3>Login</h3>
+      <div class="row">
+        <input id="emailInput" type="email" placeholder="Email" />
+        <input id="passwordInput" type="password" placeholder="Password" />
+        <button onclick="signIn()">Sign In</button>
+      </div>
+    </div>
+
+    <div id="appArea" class="hidden">
+      <div id="customerPanel" class="card hidden">
+        <h3>Customer Booking</h3>
+        <div class="row">
+          <select id="serviceType">
+            <option value="ride">Ride</option>
+            <option value="worker">Worker / Service</option>
+          </select>
+          <input id="pickupInput" placeholder="Pickup / Area (Mailsi)" />
+          <input id="dropoffInput" placeholder="Dropoff / Details" />
+          <button onclick="createBooking()">Book Now</button>
+        </div>
+        <label class="disclaimer">
+          <input id="disclaimerCheck" type="checkbox" />
+          <span>I understand drivers/workers are independent contractors and the platform holds no accident or injury liability.</span>
+        </label>
+      </div>
+
+      <div id="providerPanel" class="card hidden">
+        <h3>Driver / Worker Console</h3>
+        <div class="row" style="margin-bottom: 12px;">
+          <button onclick="toggleOnline(true)">Go Online</button>
+          <button class="secondary" onclick="toggleOnline(false)">Go Offline</button>
+          <input id="tidBookingId" placeholder="Booking ID" />
+          <input id="tidCode" placeholder="Easypaisa / JazzCash TID" />
+          <button onclick="submitTid()">Submit TID</button>
+        </div>
+        <div class="row">
+          <select id="kycDocType">
+            <option value="cnic_front">CNIC Front</option>
+            <option value="cnic_back">CNIC Back</option>
+            <option value="selfie">Selfie</option>
+            <option value="license">License</option>
+          </select>
+          <input id="kycFileInput" type="file" accept="image/*" />
+          <button onclick="uploadCompressedKyc()">Upload Compressed KYC</button>
+        </div>
+      </div>
+
+      <div id="adminPanel" class="card hidden">
+        <h3>Admin Controls & Backup</h3>
+        <div class="row" style="margin-bottom: 12px;">
+          <button onclick="runCashCheck()">Run 72h Cash Check</button>
+          <button class="secondary" onclick="exportBackup('json')">Export JSON Backup</button>
+          <button class="secondary" onclick="exportBackup('csv')">Export CSV Backup</button>
+        </div>
+        <div class="row">
+          <input id="verifyTxId" placeholder="TID Ledger ID" />
+          <button onclick="verifyTid(true)">Approve TID</button>
+          <button class="secondary" onclick="verifyTid(false)">Reject TID</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Live Output</h3>
+        <pre id="outputBox">Ready.</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://cdnxevimhsxzczoubiwv.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_dKAWOHssnRKOIrQzVwKm-A_LvWvRzBT';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let currentProfile = null;
+
+    function logOut(data) {
+      document.getElementById('outputBox').textContent =
+        typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    }
+
+    async function signIn() {
+      const email = document.getElementById('emailInput').value.trim();
+      const password = document.getElementById('passwordInput').value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return logOut(error.message);
+      await loadSession();
+    }
+
+    async function signOut() {
+      await sb.auth.signOut();
+      location.reload();
+    }
+
+    async function loadSession() {
+      const { data: { user } } = await sb.auth.getUser();
+      if (!user) return;
+
+      const { data: profile, error } = await sb
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .single();
+
+      if (error) return logOut(error.message);
+      currentProfile = profile;
+
+      document.getElementById('authCard').classList.add('hidden');
+      document.getElementById('appArea').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      document.getElementById('statusText').textContent = `${profile.full_name || user.email} (${profile.display_id || ''})`;
+
+      const badge = document.getElementById('roleBadge');
+      badge.textContent = profile.role.toUpperCase();
+      badge.classList.remove('hidden');
+
+      document.getElementById('customerPanel').classList.toggle('hidden', profile.role !== 'customer' && profile.role !== 'admin');
+      document.getElementById('providerPanel').classList.toggle('hidden', !['driver', 'worker', 'admin'].includes(profile.role));
+      document.getElementById('adminPanel').classList.toggle('hidden', profile.role !== 'admin');
+
+      await loadBookings();
+    }
+
+    async function loadBookings() {
+      const { data, error } = await sb.from('bookings').select('*').order('created_at', { ascending: false }).limit(25);
+      logOut(error ? error.message : data);
+    }
+
+    async function createBooking() {
+      if (!document.getElementById('disclaimerCheck').checked) {
+        return logOut('Please accept the independent contractor & liability disclaimer first.');
+      }
+      const { data: { user } } = await sb.auth.getUser();
+      const payload = {
+        customer_id: user.id,
+        service_type: document.getElementById('serviceType').value,
+        pickup_area: document.getElementById('pickupInput').value.trim(),
+        notes: document.getElementById('dropoffInput').value.trim(),
+        status: 'pending'
+      };
+      const { data, error } = await sb.from('bookings').insert(payload).select();
+      logOut(error ? error.message : data);
+    }
+
+    async function toggleOnline(isOnline) {
+      const { data: { user } } = await sb.auth.getUser();
+      const { data, error } = await sb.from('profiles').update({ is_online: isOnline }).eq('id', user.id).select();
+      logOut(error ? error.message : data);
+    }
+
+    async function submitTid() {
+      const booking_id = document.getElementById('tidBookingId').value.trim();
+      const tid_code = document.getElementById('tidCode').value.trim();
+      const { data, error } = await sb.from('tid_submissions').insert({ booking_id, tid_code, status: 'pending' }).select();
+      logOut(error ? error.message : data);
+    }
+
+    async function compressImage(file, maxWidth = 1024, quality = 0.72) {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, maxWidth / bitmap.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    }
+
+    async function uploadCompressedKyc() {
+      const file = document.getElementById('kycFileInput').files[0];
+      if (!file) return logOut('Select a KYC image first.');
+      const { data: { user } } = await sb.auth.getUser();
+      const docType = document.getElementById('kycDocType').value;
+      const blob = await compressImage(file);
+      const path = `${user.id}/${docType}-${Date.now()}.jpg`;
+
+      const { data, error } = await sb.storage
+        .from('kyc-private')
+        .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+
+      logOut(error ? error.message : data);
+    }
+
+    async function runCashCheck() {
+      const { data, error } = await sb.rpc('run_72h_cash_block_check');
+      logOut(error ? error.message : { checked: data });
+    }
+
+    async function verifyTid(approved) {
+      const tx_id = document.getElementById('verifyTxId').value.trim();
+      const { data, error } = await sb.rpc('admin_verify_tid_entry', { p_entry_id: tx_id, p_approved: approved });
+      logOut(error ? error.message : data);
+    }
+
+    async function exportBackup(format) {
+      const tables = ['profiles', 'wallets', 'bookings'];
+      const bundle = {};
+      for (const t of tables) {
+        const { data } = await sb.from(t).select('*');
+        bundle[t] = data || [];
+      }
+
+      let content, mime, ext;
+      if (format === 'json') {
+        content = JSON.stringify(bundle, null, 2);
+        mime = 'application/json';
+        ext = 'json';
+      } else {
+        const rows = bundle.bookings;
+        const headers = Object.keys(rows[0] || { id: '', status: '' });
+        content = [
+          headers.join(','),
+          ...rows.map(r => headers.map(h => JSON.stringify(r[h] ?? '')).join(','))
+        ].join('\n');
+        mime = 'text/csv';
+        ext = 'csv';
+      }
+
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mailsi-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      logOut(`Exported ${ext.toUpperCase()} backup.`);
+    }
+
+    loadSession();
+  </script>
+</body>
+</html>
