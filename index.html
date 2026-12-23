@@ -17,6 +17,7 @@
     .hidden { display: none !important; }
     .msg { font-size: 13px; color: #b91c1c; margin-top: 6px; }
     .msg.ok { color: #15803d; }
+    .price-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 10px 12px; border-radius: 8px; font-weight: 600; margin-bottom: 10px; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
     th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; }
     pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow: auto; max-height: 280px; font-size: 12px; }
@@ -42,14 +43,24 @@
   <div id="customerPanel" class="card hidden">
     <h3>Customer Booking</h3>
     <div class="row">
-      <select id="serviceType">
+      <select id="serviceType" onchange="onServiceChange()">
         <option value="ride">Ride</option>
         <option value="delivery">Delivery</option>
-        <option value="worker">Worker</option>
+        <option value="worker">Hunarmad / Worker</option>
       </select>
-      <input id="pickup" placeholder="Pickup" />
-      <input id="dropoff" placeholder="Dropoff" />
-      <input id="fare" type="number" placeholder="Estimated PKR" />
+      <select id="hunarmadType" class="hidden" onchange="updatePricePreview()">
+        <option value="electrician">Electrician</option>
+        <option value="plumber">Plumber</option>
+        <option value="ac_tech">AC Technician</option>
+        <option value="carpenter">Carpenter</option>
+        <option value="painter">Painter</option>
+        <option value="mechanic">Mechanic</option>
+      </select>
+      <input id="address" placeholder="Apna Address likhein (e.g. Qaid-e-Azam Rd, Multan Rd)" style="min-width:260px;" oninput="updatePricePreview()" />
+      <input id="dropoff" placeholder="Dropoff / Extra Detail (optional)" oninput="updatePricePreview()" />
+    </div>
+    <div id="pricePreview" class="price-box">Estimated Price: PKR 0</div>
+    <div class="row">
       <button class="ok" onclick="createBooking()">Book Now</button>
     </div>
     <div id="bookingMsg" class="msg"></div>
@@ -66,12 +77,34 @@
   </div>
 
   <div id="adminPanel" class="card hidden">
-    <h3>Admin Controls</h3>
+    <h3>Admin / Principal Controls</h3>
     <div class="row">
       <button onclick="loadPendingTopups()">Load Pending Top-Ups</button>
       <button class="secondary" onclick="exportJson()">Export JSON</button>
       <button class="secondary" onclick="exportCsv()">Export CSV</button>
     </div>
+
+    <h4>Hunarmad &amp; Service Rates (PKR)</h4>
+    <div class="row">
+      <select id="rateKey">
+        <option value="ride">Ride (Base)</option>
+        <option value="delivery">Delivery (Base)</option>
+        <option value="electrician">Hunarmad: Electrician</option>
+        <option value="plumber">Hunarmad: Plumber</option>
+        <option value="ac_tech">Hunarmad: AC Technician</option>
+        <option value="carpenter">Hunarmad: Carpenter</option>
+        <option value="painter">Hunarmad: Painter</option>
+        <option value="mechanic">Hunarmad: Mechanic</option>
+      </select>
+      <input id="rateBasePkr" type="number" placeholder="Base PKR" style="width:120px;" />
+      <input id="rateAreaExtraPkr" type="number" placeholder="Door Area Extra PKR" style="width:170px;" />
+      <button class="ok" onclick="saveServiceRate()">Save Rate</button>
+    </div>
+    <div id="ratesMsg" class="msg"></div>
+    <div id="ratesTableWrap"></div>
+
+    <hr style="margin:14px 0; border:none; border-top:1px solid #e5e7eb;" />
+
     <div class="row">
       <input id="verifyTxId" placeholder="TID Ledger ID (UUID only)" style="min-width:260px;" />
       <button class="ok" onclick="verifyTid(true)">Approve TID</button>
@@ -121,9 +154,99 @@
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    const DEFAULT_RATES = {
+      ride: { base: 150, areaExtra: 80 },
+      delivery: { base: 120, areaExtra: 70 },
+      electrician: { base: 500, areaExtra: 150 },
+      plumber: { base: 600, areaExtra: 150 },
+      ac_tech: { base: 1000, areaExtra: 200 },
+      carpenter: { base: 700, areaExtra: 150 },
+      painter: { base: 800, areaExtra: 200 },
+      mechanic: { base: 550, areaExtra: 150 }
+    };
+
+    const FAR_AREAS = ['multan road', 'tibba sultanpur', 'siphon', 'bahlol', 'shorkot', 'dharmpura', 'bypass'];
+
     let currentUser = null;
     let currentProfile = null;
+    let serviceRates = loadLocalRates();
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    function loadLocalRates() {
+      try {
+        const raw = localStorage.getItem('mailsi_service_rates');
+        return raw ? { ...DEFAULT_RATES, ...JSON.parse(raw) } : { ...DEFAULT_RATES };
+      } catch {
+        return { ...DEFAULT_RATES };
+      }
+    }
+
+    function saveLocalRates() {
+      localStorage.setItem('mailsi_service_rates', JSON.stringify(serviceRates));
+    }
+
+    function getActiveRateKey() {
+      const type = document.getElementById('serviceType').value;
+      if (type === 'worker') return document.getElementById('hunarmadType').value;
+      return type;
+    }
+
+    function calculateEstimatedPrice() {
+      const key = getActiveRateKey();
+      const rate = serviceRates[key] || DEFAULT_RATES.ride;
+      const addr = (document.getElementById('address').value || '').trim().toLowerCase();
+      const drop = (document.getElementById('dropoff').value || '').trim().toLowerCase();
+      const combined = `${addr} ${drop}`;
+
+      let total = Number(rate.base) || 0;
+      if (addr.length > 0) {
+        const isFar = FAR_AREAS.some(area => combined.includes(area));
+        total += isFar ? (Number(rate.areaExtra) || 0) : Math.round((Number(rate.areaExtra) || 0) * 0.4);
+      }
+      return total;
+    }
+
+    function onServiceChange() {
+      const type = document.getElementById('serviceType').value;
+      document.getElementById('hunarmadType').classList.toggle('hidden', type !== 'worker');
+      updatePricePreview();
+    }
+
+    function updatePricePreview() {
+      const key = getActiveRateKey();
+      const price = calculateEstimatedPrice();
+      const label = key.replace('_', ' ').toUpperCase();
+      document.getElementById('pricePreview').textContent = `Estimated Price (${label}): PKR ${price}`;
+    }
+
+    function renderRatesTable() {
+      const rows = Object.entries(serviceRates).map(([k, v]) =>
+        `<tr><td>${k}</td><td>PKR ${v.base}</td><td>PKR ${v.areaExtra}</td></tr>`
+      ).join('');
+      document.getElementById('ratesTableWrap').innerHTML =
+        `<table><thead><tr><th>Service / Hunarmad</th><th>Base PKR</th><th>Door Area Extra</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    async function saveServiceRate() {
+      const key = document.getElementById('rateKey').value;
+      const base = Number(document.getElementById('rateBasePkr').value);
+      const areaExtra = Number(document.getElementById('rateAreaExtraPkr').value) || 0;
+      if (!base || base <= 0) return setBoxMsg('ratesMsg', 'Valid Base PKR likhein.');
+
+      serviceRates[key] = { base, areaExtra };
+      saveLocalRates();
+      renderRatesTable();
+      updatePricePreview();
+
+      // Optional Supabase table sync if exists
+      await sb.from('service_rates').upsert({
+        rate_key: key,
+        base_pkr: base,
+        area_extra_pkr: areaExtra
+      }, { onConflict: 'rate_key' }).catch(() => {});
+
+      setBoxMsg('ratesMsg', `${key} ka rate save ho gaya (Base PKR ${base}).`, true);
+    }
 
     function logOut(payload) {
       document.getElementById('output').textContent =
@@ -197,7 +320,7 @@
     async function loadSession() {
       if (configInvalid) {
         hideAllPanels();
-        return setBoxMsg('authMsg', 'SUPABASE_URL aur SUPABASE_ANON_KEY set karein (Supabase Dashboard -> Settings -> API).');
+        return setBoxMsg('authMsg', 'SUPABASE_URL aur SUPABASE_ANON_KEY set karein.');
       }
 
       const { data: { user }, error } = await sb.auth.getUser();
@@ -234,44 +357,64 @@
       document.getElementById('walletPanel').classList.remove('hidden');
       document.getElementById('bookingsCard').classList.toggle('hidden', !(isCustomer || isProvider || isAdmin));
 
+      onServiceChange();
+      renderRatesTable();
       await loadBookings();
       if (isAdmin) await loadPendingTopups();
     }
 
     async function createBooking() {
       if (!currentUser) return setBoxMsg('bookingMsg', 'Session expired. Sign in again.');
-      const payload = {
+      const address = document.getElementById('address').value.trim();
+      if (!address) return setBoxMsg('bookingMsg', 'Pehle apna address likhein.');
+
+      const serviceType = document.getElementById('serviceType').value;
+      const hunarmad = serviceType === 'worker' ? document.getElementById('hunarmadType').value : null;
+      const dropoff = document.getElementById('dropoff').value.trim();
+      const amount = calculateEstimatedPrice();
+
+      const corePayload = {
         customer_id: currentUser.id,
-        service_type: document.getElementById('serviceType').value,
-        pickup: document.getElementById('pickup').value.trim(),
-        dropoff: document.getElementById('dropoff').value.trim(),
-        estimated_amount: Number(document.getElementById('fare').value) || 0,
+        service_type: hunarmad ? `${serviceType}:${hunarmad}` : serviceType,
+        estimated_amount: amount,
         payment_mode: 'wallet',
         status: 'searching'
       };
-      const { data, error } = await sb.from('bookings').insert(payload).select().single();
-      if (error) {
-        setBoxMsg('bookingMsg', error.message);
-        return logOut(error.message);
+
+      // Try with optional notes/address only if tolerated; fallback strictly to core columns
+      let res = await sb.from('bookings').insert({
+        ...corePayload,
+        notes: dropoff ? `${address} -> ${dropoff}` : address
+      }).select().single();
+
+      if (res.error) {
+        res = await sb.from('bookings').insert(corePayload).select().single();
       }
-      setBoxMsg('bookingMsg', `Booking created: ${data.id}`, true);
+
+      if (res.error) {
+        setBoxMsg('bookingMsg', res.error.message);
+        return logOut(res.error.message);
+      }
+      setBoxMsg('bookingMsg', `Booking created (PKR ${amount}). ID: ${res.data.id}`, true);
       await loadBookings();
-      logOut(data);
+      logOut(res.data);
     }
 
     async function loadBookings() {
       const { data, error } = await sb
         .from('bookings')
-        .select('id, service_type, pickup, dropoff, estimated_amount, status, created_at')
+        .select('*')
         .order('created_at', { ascending: false })
         .limit(25);
       if (error) return logOut(error.message);
 
-      const rows = (data || []).map(b =>
-        `<tr><td>${b.id}</td><td>${b.service_type}</td><td>${b.pickup || ''} → ${b.dropoff || ''}</td><td>${b.estimated_amount}</td><td>${b.status}</td></tr>`
-      ).join('');
+      const rows = (data || []).map(b => {
+        const routeOrAddr = b.address || b.notes || b.pickup || '-';
+        const amt = b.estimated_amount ?? b.amount ?? b.fare ?? 0;
+        return `<tr><td>${b.id}</td><td>${b.service_type || '-'}</td><td>${routeOrAddr}</td><td>${amt}</td><td>${b.status || '-'}</td></tr>`;
+      }).join('');
       document.getElementById('bookingsTableWrap').innerHTML =
-        `<table><thead><tr><th>ID</th><th>Type</th><th>Route</th><th>Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No bookings</td></tr>'}</tbody></table>`;
+        `<table><thead><tr><th>ID</th><th>Type</th><th>Address / Details</th><th>Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No bookings</td></tr>'}</tbody></table>`;
     }
 
     async function submitTid() {
@@ -402,6 +545,8 @@
       a.click();
     }
 
+    onServiceChange();
+    renderRatesTable();
     loadSession();
   </script>
 </body>
