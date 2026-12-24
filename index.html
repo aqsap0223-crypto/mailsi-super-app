@@ -253,18 +253,36 @@
     }
 
     async function enableNotifications() {
-      if ('Notification' in window) {
-        try {
-          const perm = await Notification.requestPermission();
-          if (perm === 'granted') {
-            setBoxMsg('authMsg', 'Browser notifications ON ho gayi hain.', true);
-            playAlertTone();
-            new Notification('Mailsi Super App', { body: 'Live booking & wallet alerts active hain.' });
-          } else {
-            setBoxMsg('authMsg', `Notification permission: ${perm}`);
-          }
-        } catch {}
+      playAlertTone();
+      const banner = document.getElementById('liveAlertBanner');
+      if (banner) {
+        banner.textContent = 'Mailsi Super App: Sound & Live Alerts test active hain.';
+        banner.classList.remove('hidden');
       }
+
+      if (!('Notification' in window)) {
+        setBoxMsg('authMsg', 'Is mobile browser mein system Notification API nahi hai; screen banner aur beep alerts use honge.', true);
+        await registerCapacitorPush();
+        return;
+      }
+
+      try {
+        if (Notification.permission === 'granted') {
+          setBoxMsg('authMsg', 'Notifications pehle se ON hain; beep test bajaya gaya.', true);
+          try { new Notification('Mailsi Super App', { body: 'Live booking alerts active hain.' }); } catch {}
+        } else if (Notification.permission === 'denied') {
+          setBoxMsg('authMsg', 'Browser ne notifications block ki hain; mobile browser ki Site Settings -> Notifications se Allow karein.');
+        } else {
+          const perm = await Notification.requestPermission();
+          setBoxMsg('authMsg', `Notification permission: ${perm}. Beep test bajaya gaya.`, perm === 'granted');
+          if (perm === 'granted') {
+            try { new Notification('Mailsi Super App', { body: 'Live booking & wallet alerts active hain.' }); } catch {}
+          }
+        }
+      } catch (err) {
+        setBoxMsg('authMsg', `Notification prompt error: ${err.message}. Beep aur banner alerts active hain.`, true);
+      }
+
       await registerCapacitorPush();
     }
 
