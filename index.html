@@ -717,11 +717,26 @@
       }
       currentUser = user;
 
-      const { data: profile, error: pErr } = await sb
+      let { data: profile, error: pErr } = await sb
         .from('profiles')
         .select('id, role, display_id, wallet_balance_pkr, skill_type')
         .eq('id', user.id)
-        .single();
+        .maybeSingle();
+
+      if (!pErr && !profile) {
+        const { data: created, error: cErr } = await sb
+          .from('profiles')
+          .upsert({
+            id: user.id,
+            role: 'customer',
+            display_id: user.email,
+            wallet_balance_pkr: 0
+          }, { onConflict: 'id' })
+          .select('id, role, display_id, wallet_balance_pkr, skill_type')
+          .maybeSingle();
+        if (cErr) pErr = cErr;
+        profile = created;
+      }
 
       if (pErr || !profile) {
         hideAllPanels();
