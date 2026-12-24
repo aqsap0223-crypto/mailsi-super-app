@@ -13,6 +13,7 @@
     .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
     input, select, button { padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 14px; }
     button { background: #0f172a; color: #fff; cursor: pointer; border: none; }
+    button.sm { padding: 5px 8px; font-size: 12px; }
     button.secondary { background: #475569; }
     button.ok { background: #15803d; }
     button.warn { background: #b91c1c; }
@@ -142,9 +143,10 @@
 
   <div id="bookingsCard" class="card hidden">
     <div class="row">
-      <h3 style="margin:0;">Bookings</h3>
+      <h3 style="margin:0;">Bookings (Live)</h3>
       <button class="secondary" onclick="loadBookings()">Refresh Bookings</button>
     </div>
+    <div id="workflowMsg" class="msg"></div>
     <div id="bookingsTableWrap"></div>
   </div>
 
@@ -183,6 +185,7 @@
     let currentUser = null;
     let currentProfile = null;
     let serviceRates = loadLocalRates();
+    let realtimeChannel = null;
     let map = null;
     let pickupMarker = null;
     let dropoffMarker = null;
@@ -452,6 +455,31 @@
       );
     }
 
+    function subscribeRealtime() {
+      if (realtimeChannel) {
+        sb.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+      }
+      if (!currentUser) return;
+
+      realtimeChannel = sb
+        .channel('mailsi-live-updates')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+          loadBookings();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_topups' }, () => {
+          if (currentProfile?.role === 'admin') loadPendingTopups();
+        })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${currentUser.id}` }, (payload) => {
+          if (payload.new && currentProfile) {
+            currentProfile.wallet_balance_pkr = payload.new.wallet_balance_pkr;
+            document.getElementById('userSummary').textContent =
+              `${currentProfile.display_id || currentUser.email} | Role: ${currentProfile.role} | Balance: PKR ${currentProfile.wallet_balance_pkr ?? 0}`;
+          }
+        })
+        .subscribe();
+    }
+
     async function signIn() {
       if (configInvalid) {
         const msg = 'Pehle index.html mein apna asli SUPABASE_URL aur SUPABASE_ANON_KEY lagayein.';
@@ -491,6 +519,10 @@
     }
 
     async function signOut() {
+      if (realtimeChannel) {
+        sb.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+      }
       await sb.auth.signOut();
       currentUser = null;
       currentProfile = null;
@@ -500,6 +532,7 @@
       setBoxMsg('authMsg', '');
       setBoxMsg('walletMsg', '');
       setBoxMsg('topupMsg', '');
+      setBoxMsg('workflowMsg', '');
       logOut('Signed out.');
     }
 
@@ -552,6 +585,7 @@
         setTimeout(() => map && map.invalidateSize(), 100);
       }
 
+      subscribeRealtime();
       await loadBookings();
       if (isAdmin) await loadPendingTopups();
     }
@@ -592,6 +626,65 @@
       logOut(data);
     }
 
+    function renderBookingActions(b) {
+      const role = currentProfile?.role;
+      const uid = currentUser?.id;
+      const id = escapeHtml(b.id);
+      const btns = [];
+
+      if (['driver', 'worker', 'admin'].includes(role) && b.status === 'searching' && !b.provider_id) {
+        btns.push(`<button class="ok sm" onclick="acceptBookingAction('${id}')">Accept</button>`);
+      }
+
+      if (role === 'admin' || (['driver', 'worker'].includes(role) && b.provider_id === uid)) {
+        if (b.status === 'accepted') {
+          btns.push(`<button class="secondary sm" onclick="updateBookingStatusAction('${id}', 'arrived')">Arrived</button>`);
+        }
+        if (b.status === 'arrived') {
+          btns.push(`<button class="ok sm" onclick="updateBookingStatusAction('${id}', 'in_progress')">Start</button>`);
+        }
+        if (b.status === 'in_progress') {
+          btns.push(`<button class="ok sm" onclick="updateBookingStatusAction('${id}', 'completed')">Complete</button>`);
+        }
+        if (['accepted', 'arrived', 'in_progress'].includes(b.status)) {
+          btns.push(`<button class="warn sm" onclick="updateBookingStatusAction('${id}', 'cancelled')">Cancel</button>`);
+        }
+      }
+
+      if (role === 'customer' && b.customer_id === uid && ['searching', 'accepted'].includes(b.status)) {
+        btns.push(`<button class="warn sm" onclick="updateBookingStatusAction('${id}', 'cancelled')">Cancel</button>`);
+      }
+
+      return btns.length ? btns.join(' ') : '-';
+    }
+
+    async function acceptBookingAction(bookingId) {
+      setBoxMsg('workflowMsg', '');
+      const { data, error } = await sb.rpc('accept_booking', { p_booking_id: bookingId });
+      if (error) {
+        setBoxMsg('workflowMsg', `Accept error: ${error.message}`);
+        return logOut(error.message);
+      }
+      setBoxMsg('workflowMsg', `Booking ${bookingId} accepted.`, true);
+      await loadBookings();
+      logOut(data);
+    }
+
+    async function updateBookingStatusAction(bookingId, newStatus) {
+      setBoxMsg('workflowMsg', '');
+      const { data, error } = await sb.rpc('update_booking_status', {
+        p_booking_id: bookingId,
+        p_new_status: newStatus
+      });
+      if (error) {
+        setBoxMsg('workflowMsg', `Status error: ${error.message}`);
+        return logOut(error.message);
+      }
+      setBoxMsg('workflowMsg', `Booking status -> ${newStatus}.`, true);
+      await loadBookings();
+      logOut(data);
+    }
+
     async function loadBookings() {
       const { data, error } = await sb
         .from('bookings')
@@ -604,10 +697,10 @@
         const routeOrAddr = b.address || b.notes || b.pickup || '-';
         const km = b.distance_km != null ? `${Number(b.distance_km).toFixed(2)} km` : '-';
         const amt = b.estimated_amount ?? b.amount ?? b.fare ?? 0;
-        return `<tr><td>${escapeHtml(b.id)}</td><td>${escapeHtml(b.service_type || '-')}</td><td>${escapeHtml(routeOrAddr)}</td><td>${escapeHtml(km)}</td><td>PKR ${escapeHtml(amt)}</td><td>${escapeHtml(b.status || '-')}</td></tr>`;
+        return `<tr><td>${escapeHtml(b.id)}</td><td>${escapeHtml(b.service_type || '-')}</td><td>${escapeHtml(routeOrAddr)}</td><td>${escapeHtml(km)}</td><td>PKR ${escapeHtml(amt)}</td><td>${escapeHtml(b.status || '-')}</td><td>${renderBookingActions(b)}</td></tr>`;
       }).join('');
       document.getElementById('bookingsTableWrap').innerHTML =
-        `<table><thead><tr><th>ID</th><th>Type</th><th>Address / Details</th><th>Distance</th><th>Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="6">No bookings</td></tr>'}</tbody></table>`;
+        `<table><thead><tr><th>ID</th><th>Type</th><th>Address / Details</th><th>Distance</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows || '<tr><td colspan="7">No bookings</td></tr>'}</tbody></table>`;
     }
 
     async function submitTid() {
