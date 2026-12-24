@@ -194,6 +194,7 @@
     let currentProfile = null;
     let serviceRates = loadLocalRates();
     let latestBookings = [];
+    let lastKnownBookingStatus = {};
     let realtimeChannel = null;
     let map = null;
     let pickupMarker = null;
@@ -238,6 +239,26 @@
         if (Notification.permission === 'granted') {
           try { new Notification(title, { body }); } catch {}
         }
+      }
+    }
+
+    function checkAndNotifyBookingChanges(rows) {
+      if (!currentUser || !Array.isArray(rows)) return;
+      for (const b of rows) {
+        const prev = lastKnownBookingStatus[b.id];
+        if (prev && prev !== b.status) {
+          const isMine =
+            b.customer_id === currentUser.id ||
+            b.provider_id === currentUser.id ||
+            currentProfile?.role === 'admin';
+          if (isMine) {
+            notifyUser(
+              'Mailsi Super App',
+              `Booking #${String(b.id).slice(0, 8)} (${b.service_type || 'service'}) -> ${b.status}`
+            );
+          }
+        }
+        lastKnownBookingStatus[b.id] = b.status;
       }
     }
 
@@ -577,6 +598,7 @@
       await sb.auth.signOut();
       currentUser = null;
       currentProfile = null;
+      lastKnownBookingStatus = {};
       document.getElementById('authBox').classList.remove('hidden');
       document.getElementById('sessionBox').classList.add('hidden');
       hideAllPanels();
@@ -673,6 +695,7 @@
         setBoxMsg('bookingMsg', error.message);
         return logOut(error.message);
       }
+      if (data?.id) lastKnownBookingStatus[data.id] = data.status;
       setBoxMsg('bookingMsg', `Booking created (${distanceKm.toFixed(2)} km, PKR ${amount}, ${paymentMode}). ID: ${data.id}`, true);
       notifyUser('Booking Created', `ID ${String(data.id).slice(0, 8)} (${paymentMode}, PKR ${amount}) searching state mein hai.`);
       await loadBookings();
@@ -749,6 +772,7 @@
       if (error) return logOut(error.message);
 
       latestBookings = data || [];
+      checkAndNotifyBookingChanges(latestBookings);
       const rows = latestBookings.map(b => {
         const routeOrAddr = b.address || b.notes || b.pickup || '-';
         const km = b.distance_km != null ? `${Number(b.distance_km).toFixed(2)} km` : '-';
@@ -877,6 +901,12 @@
       ].join('\n');
       logOut(csv);
     }
+
+    sb.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        loadSession();
+      }
+    });
 
     renderRatesTable();
     updatePricePreview();
