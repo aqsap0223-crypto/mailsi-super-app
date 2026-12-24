@@ -21,6 +21,7 @@
     .msg { font-size: 13px; color: #b91c1c; margin-top: 6px; }
     .msg.ok { color: #15803d; }
     .price-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 10px 12px; border-radius: 8px; font-weight: 600; margin-bottom: 10px; }
+    .alert-banner { background: #fef9c3; border: 1px solid #facc15; color: #713f12; padding: 10px 12px; border-radius: 8px; font-weight: 600; margin-bottom: 12px; }
     #map { height: 320px; width: 100%; border-radius: 10px; border: 1px solid #cbd5e1; margin-bottom: 10px; z-index: 1; }
     .pin-mode-active { outline: 2px solid #2563eb; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
@@ -29,6 +30,8 @@
   </style>
 </head>
 <body>
+  <div id="liveAlertBanner" class="alert-banner hidden"></div>
+
   <div class="card">
     <h2>Mailsi Super App</h2>
     <div id="authBox" class="row">
@@ -39,6 +42,7 @@
     </div>
     <div id="sessionBox" class="row hidden">
       <span id="userSummary"></span>
+      <button class="secondary" onclick="enableNotifications()">Enable Notifications</button>
       <button class="secondary" onclick="loadSession()">Refresh Balance</button>
       <button class="warn" onclick="signOut()">Sign Out</button>
     </div>
@@ -60,6 +64,10 @@
         <option value="carpenter">Carpenter</option>
         <option value="painter">Painter</option>
         <option value="mechanic">Mechanic</option>
+      </select>
+      <select id="paymentMode">
+        <option value="wallet">Wallet</option>
+        <option value="cash">Cash</option>
       </select>
       <button type="button" id="btnPickMode" class="secondary" onclick="togglePinMode()">Set Pin: Pickup</button>
       <button type="button" class="secondary" onclick="useCurrentGps()">Use My GPS</button>
@@ -185,6 +193,7 @@
     let currentUser = null;
     let currentProfile = null;
     let serviceRates = loadLocalRates();
+    let latestBookings = [];
     let realtimeChannel = null;
     let map = null;
     let pickupMarker = null;
@@ -201,6 +210,35 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    async function enableNotifications() {
+      if (!('Notification' in window)) {
+        return setBoxMsg('authMsg', 'Is browser mein Notification API support nahi hai.');
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        setBoxMsg('authMsg', 'Browser notifications ON ho gayi hain.', true);
+        new Notification('Mailsi Super App', { body: 'Live booking & wallet alerts active hain.' });
+      } else {
+        setBoxMsg('authMsg', `Notification permission: ${perm}`);
+      }
+    }
+
+    async function notifyUser(title, body) {
+      const banner = document.getElementById('liveAlertBanner');
+      if (banner) {
+        banner.textContent = `${title}: ${body}`;
+        banner.classList.remove('hidden');
+      }
+      if ('Notification' in window) {
+        if (Notification.permission === 'default') {
+          try { await Notification.requestPermission(); } catch {}
+        }
+        if (Notification.permission === 'granted') {
+          try { new Notification(title, { body }); } catch {}
+        }
+      }
     }
 
     function loadLocalRates() {
@@ -464,11 +502,24 @@
 
       realtimeChannel = sb
         .channel('mailsi-live-updates')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, (payload) => {
           loadBookings();
+          const b = payload.new;
+          if (!b) return;
+          if (payload.eventType === 'INSERT' && ['driver', 'worker', 'admin'].includes(currentProfile?.role)) {
+            notifyUser('Nayi Booking', `${b.service_type || 'Service'} booking (${b.address || ''}) aayi hai.`);
+          } else if (payload.eventType === 'UPDATE') {
+            if (b.customer_id === currentUser.id || b.provider_id === currentUser.id || currentProfile?.role === 'admin') {
+              notifyUser('Booking Update', `Booking #${String(b.id).slice(0, 8)} ka status: ${b.status}`);
+            }
+          }
         })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_topups' }, () => {
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_topups' }, (payload) => {
           if (currentProfile?.role === 'admin') loadPendingTopups();
+          const t = payload.new;
+          if (t && t.user_id === currentUser.id && payload.eventType === 'UPDATE') {
+            notifyUser('Wallet Top-Up', `Top-up (${t.tid}) ka status: ${t.status}`);
+          }
         })
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${currentUser.id}` }, (payload) => {
           if (payload.new && currentProfile) {
@@ -598,6 +649,7 @@
       const serviceType = document.getElementById('serviceType').value;
       const hunarmad = serviceType === 'worker' ? document.getElementById('hunarmadType').value : null;
       const dropoff = document.getElementById('dropoff').value.trim();
+      const paymentMode = document.getElementById('paymentMode')?.value || 'wallet';
       const { distanceKm, total: amount } = calculateFareBreakdown();
 
       const payload = {
@@ -611,7 +663,7 @@
         dropoff_lng: dropoffCoords ? dropoffCoords.lng : null,
         distance_km: distanceKm,
         estimated_amount: amount,
-        payment_mode: 'wallet',
+        payment_mode: paymentMode,
         status: 'searching',
         notes: dropoff ? `${address} -> ${dropoff}` : address
       };
@@ -621,7 +673,8 @@
         setBoxMsg('bookingMsg', error.message);
         return logOut(error.message);
       }
-      setBoxMsg('bookingMsg', `Booking created (${distanceKm.toFixed(2)} km, PKR ${amount}). ID: ${data.id}`, true);
+      setBoxMsg('bookingMsg', `Booking created (${distanceKm.toFixed(2)} km, PKR ${amount}, ${paymentMode}). ID: ${data.id}`, true);
+      notifyUser('Booking Created', `ID ${String(data.id).slice(0, 8)} (${paymentMode}, PKR ${amount}) searching state mein hai.`);
       await loadBookings();
       logOut(data);
     }
@@ -666,6 +719,7 @@
         return logOut(error.message);
       }
       setBoxMsg('workflowMsg', `Booking ${bookingId} accepted.`, true);
+      notifyUser('Booking Accepted', `Booking #${String(bookingId).slice(0, 8)} accept ho gayi hai.`);
       await loadBookings();
       logOut(data);
     }
@@ -681,6 +735,7 @@
         return logOut(error.message);
       }
       setBoxMsg('workflowMsg', `Booking status -> ${newStatus}.`, true);
+      notifyUser('Status Updated', `Booking #${String(bookingId).slice(0, 8)} -> ${newStatus}`);
       await loadBookings();
       logOut(data);
     }
@@ -693,11 +748,13 @@
         .limit(25);
       if (error) return logOut(error.message);
 
-      const rows = (data || []).map(b => {
+      latestBookings = data || [];
+      const rows = latestBookings.map(b => {
         const routeOrAddr = b.address || b.notes || b.pickup || '-';
         const km = b.distance_km != null ? `${Number(b.distance_km).toFixed(2)} km` : '-';
         const amt = b.estimated_amount ?? b.amount ?? b.fare ?? 0;
-        return `<tr><td>${escapeHtml(b.id)}</td><td>${escapeHtml(b.service_type || '-')}</td><td>${escapeHtml(routeOrAddr)}</td><td>${escapeHtml(km)}</td><td>PKR ${escapeHtml(amt)}</td><td>${escapeHtml(b.status || '-')}</td><td>${renderBookingActions(b)}</td></tr>`;
+        const pay = b.payment_mode || 'wallet';
+        return `<tr><td>${escapeHtml(b.id)}</td><td>${escapeHtml(b.service_type || '-')}</td><td>${escapeHtml(routeOrAddr)}</td><td>${escapeHtml(km)}</td><td>PKR ${escapeHtml(amt)} (${escapeHtml(pay)})</td><td>${escapeHtml(b.status || '-')}</td><td>${renderBookingActions(b)}</td></tr>`;
       }).join('');
       document.getElementById('bookingsTableWrap').innerHTML =
         `<table><thead><tr><th>ID</th><th>Type</th><th>Address / Details</th><th>Distance</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows || '<tr><td colspan="7">No bookings</td></tr>'}</tbody></table>`;
@@ -769,70 +826,60 @@
       }
 
       const rows = (data || []).map(t =>
-        `<tr><td>${escapeHtml(t.id)}</td><td>${escapeHtml(t.display_id || '')}</td><td>${escapeHtml(t.method)}</td><td>${escapeHtml(t.amount_pkr)}</td><td>${escapeHtml(t.tid)}</td><td><button class="ok" onclick="approveWalletTopup('${escapeHtml(t.id)}')">Approve</button></td></tr>`
+        `<tr><td>${escapeHtml(t.id)}</td><td>${escapeHtml(t.display_id || '')}</td><td>${escapeHtml(t.method)}</td><td>${escapeHtml(t.amount_pkr)}</td><td>${escapeHtml(t.tid)}</td><td><button class="ok sm" onclick="approveWalletTopup('${escapeHtml(t.id)}')">Approve</button></td></tr>`
       ).join('');
       document.getElementById('topupsTableWrap').innerHTML =
         `<table><thead><tr><th>ID</th><th>User</th><th>Method</th><th>PKR</th><th>TID</th><th>Action</th></tr></thead><tbody>${rows || '<tr><td colspan="6">No pending top-ups</td></tr>'}</tbody></table>`;
     }
 
-    async function approveWalletTopup(id) {
-      if (!id) return setBoxMsg('topupMsg', 'Top-up ID missing hai.');
-      const { data, error } = await sb.rpc('approve_wallet_topup', { p_topup_id: id });
-      if (error) {
-        setBoxMsg('topupMsg', `Approve error: ${error.message}`);
-        return logOut(error.message);
-      }
-      await loadPendingTopups();
-      await loadSession();
-      setBoxMsg('topupMsg', 'Top-up approved aur balance update ho gaya.', true);
-      logOut(data || 'Approved');
-    }
-
-    async function verifyTid(approved) {
-      const entryId = document.getElementById('verifyTxId').value.trim();
-      if (!UUID_RE.test(entryId)) {
-        const msg = 'Invalid TID Ledger ID format (valid UUID paste karein).';
-        setBoxMsg('topupMsg', msg);
-        return logOut(msg);
-      }
-      const { data, error } = await sb.rpc('admin_verify_tid_entry', {
-        p_entry_id: entryId,
-        p_approved: approved
-      });
+    async function approveWalletTopup(txId) {
+      if (!UUID_RE.test(txId)) return setBoxMsg('topupMsg', 'Valid UUID select karein.');
+      const { data, error } = await sb.rpc('approve_wallet_topup', { p_topup_id: txId });
       if (error) {
         setBoxMsg('topupMsg', error.message);
         return logOut(error.message);
       }
-      setBoxMsg('topupMsg', approved ? 'TID approved.' : 'TID rejected.', approved);
-      logOut(data || 'Done');
+      setBoxMsg('topupMsg', `Top-up ${txId} approve ho gaya.`, true);
+      await loadPendingTopups();
+      await loadSession();
+      logOut(data);
     }
 
-    async function exportJson() {
-      const { data, error } = await sb.from('wallet_topups').select('*').order('created_at', { ascending: false });
-      if (error) return logOut(error.message);
-      const blob = new Blob([JSON.stringify(data || [], null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'wallet_topups.json';
-      a.click();
+    async function verifyTid(approved) {
+      const txId = document.getElementById('verifyTxId').value.trim();
+      if (!UUID_RE.test(txId)) return setBoxMsg('topupMsg', 'Valid UUID likhein.');
+      if (approved) return approveWalletTopup(txId);
+      const { data, error } = await sb
+        .from('wallet_topups')
+        .update({ status: 'rejected' })
+        .eq('id', txId)
+        .select()
+        .single();
+      if (error) {
+        setBoxMsg('topupMsg', error.message);
+        return logOut(error.message);
+      }
+      setBoxMsg('topupMsg', `Top-up ${txId} reject kar diya gaya.`, true);
+      await loadPendingTopups();
+      logOut(data);
     }
 
-    async function exportCsv() {
-      const { data, error } = await sb.from('wallet_topups').select('*').order('created_at', { ascending: false });
-      if (error) return logOut(error.message);
-      const rows = data || [];
-      if (!rows.length) return logOut('No rows to export.');
-      const headers = Object.keys(rows[0]);
-      const csv = [headers.join(','), ...rows.map(r => headers.map(h => JSON.stringify(r[h] ?? '')).join(','))].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'wallet_topups.csv';
-      a.click();
+    function exportJson() {
+      logOut(latestBookings);
     }
 
-    onServiceChange();
+    function exportCsv() {
+      if (!latestBookings.length) return logOut('No bookings to export.');
+      const headers = Object.keys(latestBookings[0]);
+      const csv = [
+        headers.join(','),
+        ...latestBookings.map(r => headers.map(h => JSON.stringify(r[h] ?? '')).join(','))
+      ].join('\n');
+      logOut(csv);
+    }
+
     renderRatesTable();
+    updatePricePreview();
     loadSession();
   </script>
 </body>
