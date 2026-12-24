@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Mailsi Super App</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; margin: 20px; background: #f5f7fb; color: #111827; }
     .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
@@ -18,6 +20,8 @@
     .msg { font-size: 13px; color: #b91c1c; margin-top: 6px; }
     .msg.ok { color: #15803d; }
     .price-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 10px 12px; border-radius: 8px; font-weight: 600; margin-bottom: 10px; }
+    #map { height: 320px; width: 100%; border-radius: 10px; border: 1px solid #cbd5e1; margin-bottom: 10px; z-index: 1; }
+    .pin-mode-active { outline: 2px solid #2563eb; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
     th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; }
     pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow: auto; max-height: 280px; font-size: 12px; }
@@ -41,7 +45,7 @@
   </div>
 
   <div id="customerPanel" class="card hidden">
-    <h3>Customer Booking</h3>
+    <h3>Customer Booking (Mailsi Map &amp; GPS)</h3>
     <div class="row">
       <select id="serviceType" onchange="onServiceChange()">
         <option value="ride">Ride</option>
@@ -56,10 +60,16 @@
         <option value="painter">Painter</option>
         <option value="mechanic">Mechanic</option>
       </select>
-      <input id="address" placeholder="Apna Address likhein (e.g. Qaid-e-Azam Rd, Multan Rd)" style="min-width:260px;" oninput="updatePricePreview()" />
-      <input id="dropoff" placeholder="Dropoff / Extra Detail (optional)" oninput="updatePricePreview()" />
+      <button type="button" id="btnPickMode" class="secondary" onclick="togglePinMode()">Set Pin: Pickup</button>
+      <button type="button" class="secondary" onclick="useCurrentGps()">Use My GPS</button>
+      <button type="button" class="secondary" onclick="centerMailsi()">Mailsi Center</button>
     </div>
-    <div id="pricePreview" class="price-box">Estimated Price: PKR 0</div>
+    <div id="map"></div>
+    <div class="row">
+      <input id="address" placeholder="Pickup Address / Landmark (e.g. Qaid-e-Azam Rd, Mailsi)" style="min-width:250px;" oninput="updatePricePreview()" />
+      <input id="dropoff" placeholder="Dropoff / Work Detail (optional)" style="min-width:220px;" oninput="updatePricePreview()" />
+    </div>
+    <div id="pricePreview" class="price-box">Distance: 0.00 km | Estimated Price: PKR 0</div>
     <div class="row">
       <button class="ok" onclick="createBooking()">Book Now</button>
     </div>
@@ -96,8 +106,9 @@
         <option value="painter">Hunarmad: Painter</option>
         <option value="mechanic">Hunarmad: Mechanic</option>
       </select>
-      <input id="rateBasePkr" type="number" placeholder="Base PKR" style="width:120px;" />
-      <input id="rateAreaExtraPkr" type="number" placeholder="Door Area Extra PKR" style="width:170px;" />
+      <input id="rateBasePkr" type="number" placeholder="Base PKR" style="width:110px;" />
+      <input id="ratePerKmPkr" type="number" placeholder="Per KM PKR" style="width:120px;" />
+      <input id="rateAreaExtraPkr" type="number" placeholder="Area Extra PKR" style="width:140px;" />
       <button class="ok" onclick="saveServiceRate()">Save Rate</button>
     </div>
     <div id="ratesMsg" class="msg"></div>
@@ -145,6 +156,7 @@
   <script>
     const SUPABASE_URL = 'https://cdnxevimhsxzczoubiwv.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_dKAWOHssnRKOIrQzVwKm-A_LvWvRzBT';
+    const MAILSI_CENTER = [30.4810, 72.1780];
 
     const configInvalid =
       !SUPABASE_URL ||
@@ -155,27 +167,48 @@
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const DEFAULT_RATES = {
-      ride: { base: 150, areaExtra: 80 },
-      delivery: { base: 120, areaExtra: 70 },
-      electrician: { base: 500, areaExtra: 150 },
-      plumber: { base: 600, areaExtra: 150 },
-      ac_tech: { base: 1000, areaExtra: 200 },
-      carpenter: { base: 700, areaExtra: 150 },
-      painter: { base: 800, areaExtra: 200 },
-      mechanic: { base: 550, areaExtra: 150 }
+      ride: { base: 150, perKm: 35, areaExtra: 80 },
+      delivery: { base: 120, perKm: 30, areaExtra: 70 },
+      electrician: { base: 500, perKm: 25, areaExtra: 150 },
+      plumber: { base: 600, perKm: 25, areaExtra: 150 },
+      ac_tech: { base: 1000, perKm: 30, areaExtra: 200 },
+      carpenter: { base: 700, perKm: 25, areaExtra: 150 },
+      painter: { base: 800, perKm: 25, areaExtra: 200 },
+      mechanic: { base: 550, perKm: 25, areaExtra: 150 }
     };
 
     const FAR_AREAS = ['multan road', 'tibba sultanpur', 'siphon', 'bahlol', 'shorkot', 'dharmpura', 'bypass'];
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
     let currentUser = null;
     let currentProfile = null;
     let serviceRates = loadLocalRates();
-    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    let map = null;
+    let pickupMarker = null;
+    let dropoffMarker = null;
+    let routeLine = null;
+    let pinMode = 'pickup';
+    let pickupCoords = { lat: MAILSI_CENTER[0], lng: MAILSI_CENTER[1] };
+    let dropoffCoords = null;
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
     function loadLocalRates() {
       try {
         const raw = localStorage.getItem('mailsi_service_rates');
-        return raw ? { ...DEFAULT_RATES, ...JSON.parse(raw) } : { ...DEFAULT_RATES };
+        const parsed = raw ? JSON.parse(raw) : {};
+        const merged = { ...DEFAULT_RATES };
+        for (const k of Object.keys(DEFAULT_RATES)) {
+          merged[k] = { ...DEFAULT_RATES[k], ...(parsed[k] || {}) };
+        }
+        return merged;
       } catch {
         return { ...DEFAULT_RATES };
       }
@@ -185,25 +218,168 @@
       localStorage.setItem('mailsi_service_rates', JSON.stringify(serviceRates));
     }
 
+    async function syncRatesFromDb() {
+      try {
+        const { data, error } = await sb
+          .from('service_rates')
+          .select('rate_key, base_pkr, per_km_pkr, area_extra_pkr');
+        if (error || !Array.isArray(data) || !data.length) return;
+        for (const row of data) {
+          if (!row.rate_key) continue;
+          serviceRates[row.rate_key] = {
+            base: Number(row.base_pkr ?? DEFAULT_RATES[row.rate_key]?.base ?? 150),
+            perKm: Number(row.per_km_pkr ?? DEFAULT_RATES[row.rate_key]?.perKm ?? 25),
+            areaExtra: Number(row.area_extra_pkr ?? DEFAULT_RATES[row.rate_key]?.areaExtra ?? 0)
+          };
+        }
+        saveLocalRates();
+        renderRatesTable();
+        updatePricePreview();
+      } catch {}
+    }
+
+    function haversineKm(a, b) {
+      if (!a || !b) return 0;
+      const toRad = d => (d * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(b.lat - a.lat);
+      const dLng = toRad(b.lng - a.lng);
+      const s1 = Math.sin(dLat / 2);
+      const s2 = Math.sin(dLng / 2);
+      const h = s1 * s1 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * s2 * s2;
+      return Number((2 * R * Math.asin(Math.min(1, Math.sqrt(h)))).toFixed(2));
+    }
+
+    function ensureMap() {
+      if (map || typeof L === 'undefined') return;
+      map = L.map('map').setView(MAILSI_CENTER, 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+
+      pickupMarker = L.marker([pickupCoords.lat, pickupCoords.lng], { draggable: true })
+        .addTo(map)
+        .bindPopup('Pickup Location');
+
+      pickupMarker.on('dragend', () => {
+        const pos = pickupMarker.getLatLng();
+        setPickup(pos.lat, pos.lng, false);
+      });
+
+      map.on('click', (e) => {
+        if (pinMode === 'pickup') {
+          setPickup(e.latlng.lat, e.latlng.lng, true);
+        } else {
+          setDropoff(e.latlng.lat, e.latlng.lng, true);
+        }
+      });
+
+      updateRouteLine();
+    }
+
+    function setPickup(lat, lng, moveMarker = true) {
+      pickupCoords = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+      if (map && pickupMarker && moveMarker) {
+        pickupMarker.setLatLng([pickupCoords.lat, pickupCoords.lng]);
+      }
+      updateRouteLine();
+      updatePricePreview();
+    }
+
+    function setDropoff(lat, lng, moveMarker = true) {
+      dropoffCoords = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+      if (map) {
+        if (!dropoffMarker && moveMarker) {
+          dropoffMarker = L.marker([dropoffCoords.lat, dropoffCoords.lng], { draggable: true })
+            .addTo(map)
+            .bindPopup('Dropoff / Work Location');
+          dropoffMarker.on('dragend', () => {
+            const pos = dropoffMarker.getLatLng();
+            setDropoff(pos.lat, pos.lng, false);
+          });
+        } else if (dropoffMarker && moveMarker) {
+          dropoffMarker.setLatLng([dropoffCoords.lat, dropoffCoords.lng]);
+        }
+      }
+      updateRouteLine();
+      updatePricePreview();
+    }
+
+    function updateRouteLine() {
+      if (!map) return;
+      if (routeLine) {
+        map.removeLayer(routeLine);
+        routeLine = null;
+      }
+      if (pickupCoords && dropoffCoords) {
+        routeLine = L.polyline(
+          [[pickupCoords.lat, pickupCoords.lng], [dropoffCoords.lat, dropoffCoords.lng]],
+          { color: '#2563eb', weight: 4, dashArray: '6,6' }
+        ).addTo(map);
+      }
+    }
+
+    function togglePinMode() {
+      pinMode = pinMode === 'pickup' ? 'dropoff' : 'pickup';
+      const btn = document.getElementById('btnPickMode');
+      btn.textContent = pinMode === 'pickup' ? 'Set Pin: Pickup' : 'Set Pin: Dropoff';
+      btn.classList.toggle('pin-mode-active', pinMode === 'dropoff');
+    }
+
+    function centerMailsi() {
+      if (map) map.setView(MAILSI_CENTER, 14);
+    }
+
+    function useCurrentGps() {
+      if (!navigator.geolocation) {
+        return setBoxMsg('bookingMsg', 'Browser GPS support nahi kar raha; map par pin click karein.');
+      }
+      setBoxMsg('bookingMsg', 'GPS location li ja rahi hai...', true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          if (pinMode === 'dropoff') {
+            setDropoff(latitude, longitude, true);
+          } else {
+            setPickup(latitude, longitude, true);
+          }
+          if (map) map.setView([latitude, longitude], 15);
+          setBoxMsg('bookingMsg', `GPS pin set (${latitude.toFixed(4)}, ${longitude.toFixed(4)}).`, true);
+        },
+        (err) => {
+          setBoxMsg('bookingMsg', `GPS error: ${err.message}. Map par pin click ya drag karein.`);
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
     function getActiveRateKey() {
       const type = document.getElementById('serviceType').value;
       if (type === 'worker') return document.getElementById('hunarmadType').value;
       return type;
     }
 
-    function calculateEstimatedPrice() {
+    function calculateFareBreakdown() {
       const key = getActiveRateKey();
       const rate = serviceRates[key] || DEFAULT_RATES.ride;
       const addr = (document.getElementById('address').value || '').trim().toLowerCase();
       const drop = (document.getElementById('dropoff').value || '').trim().toLowerCase();
       const combined = `${addr} ${drop}`;
+      const distanceKm = dropoffCoords ? haversineKm(pickupCoords, dropoffCoords) : 0;
 
-      let total = Number(rate.base) || 0;
+      const base = Number(rate.base) || 0;
+      const perKm = Number(rate.perKm) || 0;
+      const kmCharge = Math.round(distanceKm * perKm);
+
+      let areaCharge = 0;
       if (addr.length > 0) {
         const isFar = FAR_AREAS.some(area => combined.includes(area));
-        total += isFar ? (Number(rate.areaExtra) || 0) : Math.round((Number(rate.areaExtra) || 0) * 0.4);
+        areaCharge = isFar ? (Number(rate.areaExtra) || 0) : Math.round((Number(rate.areaExtra) || 0) * 0.4);
       }
-      return total;
+
+      const total = Math.max(50, Math.round(base + kmCharge + areaCharge));
+      return { key, distanceKm, total };
     }
 
     function onServiceChange() {
@@ -213,39 +389,49 @@
     }
 
     function updatePricePreview() {
-      const key = getActiveRateKey();
-      const price = calculateEstimatedPrice();
+      const { key, distanceKm, total } = calculateFareBreakdown();
       const label = key.replace('_', ' ').toUpperCase();
-      document.getElementById('pricePreview').textContent = `Estimated Price (${label}): PKR ${price}`;
+      document.getElementById('pricePreview').textContent =
+        `Distance: ${distanceKm.toFixed(2)} km | Estimated Price (${label}): PKR ${total}`;
     }
 
     function renderRatesTable() {
       const rows = Object.entries(serviceRates).map(([k, v]) =>
-        `<tr><td>${k}</td><td>PKR ${v.base}</td><td>PKR ${v.areaExtra}</td></tr>`
+        `<tr><td>${escapeHtml(k)}</td><td>PKR ${escapeHtml(v.base)}</td><td>PKR ${escapeHtml(v.perKm ?? 25)}</td><td>PKR ${escapeHtml(v.areaExtra)}</td></tr>`
       ).join('');
       document.getElementById('ratesTableWrap').innerHTML =
-        `<table><thead><tr><th>Service / Hunarmad</th><th>Base PKR</th><th>Door Area Extra</th></tr></thead><tbody>${rows}</tbody></table>`;
+        `<table><thead><tr><th>Service / Hunarmad</th><th>Base PKR</th><th>Per KM</th><th>Area Extra</th></tr></thead><tbody>${rows}</tbody></table>`;
     }
 
     async function saveServiceRate() {
       const key = document.getElementById('rateKey').value;
       const base = Number(document.getElementById('rateBasePkr').value);
-      const areaExtra = Number(document.getElementById('rateAreaExtraPkr').value) || 0;
+      const perKm = Number(document.getElementById('ratePerKmPkr').value);
+      const areaExtra = Number(document.getElementById('rateAreaExtraPkr').value);
       if (!base || base <= 0) return setBoxMsg('ratesMsg', 'Valid Base PKR likhein.');
 
-      serviceRates[key] = { base, areaExtra };
+      const resolvedPerKm = Number.isFinite(perKm) && perKm >= 0 ? perKm : (serviceRates[key]?.perKm ?? 25);
+      const resolvedExtra = Number.isFinite(areaExtra) && areaExtra >= 0 ? areaExtra : (serviceRates[key]?.areaExtra ?? 0);
+
+      serviceRates[key] = { base, perKm: resolvedPerKm, areaExtra: resolvedExtra };
       saveLocalRates();
       renderRatesTable();
       updatePricePreview();
 
-      // Optional Supabase table sync if exists
-      await sb.from('service_rates').upsert({
-        rate_key: key,
-        base_pkr: base,
-        area_extra_pkr: areaExtra
-      }, { onConflict: 'rate_key' }).catch(() => {});
-
-      setBoxMsg('ratesMsg', `${key} ka rate save ho gaya (Base PKR ${base}).`, true);
+      try {
+        const { error } = await sb.from('service_rates').upsert({
+          rate_key: key,
+          base_pkr: base,
+          per_km_pkr: resolvedPerKm,
+          area_extra_pkr: resolvedExtra
+        }, { onConflict: 'rate_key' });
+        if (error) {
+          return setBoxMsg('ratesMsg', `Local save hua, DB sync error: ${error.message}`);
+        }
+        setBoxMsg('ratesMsg', `${key} ka rate save aur DB mein sync ho gaya (Base PKR ${base}).`, true);
+      } catch (err) {
+        setBoxMsg('ratesMsg', `Local save hua, DB sync error: ${err.message}`);
+      }
     }
 
     function logOut(payload) {
@@ -357,8 +543,15 @@
       document.getElementById('walletPanel').classList.remove('hidden');
       document.getElementById('bookingsCard').classList.toggle('hidden', !(isCustomer || isProvider || isAdmin));
 
+      await syncRatesFromDb();
       onServiceChange();
       renderRatesTable();
+
+      if (isCustomer) {
+        ensureMap();
+        setTimeout(() => map && map.invalidateSize(), 100);
+      }
+
       await loadBookings();
       if (isAdmin) await loadPendingTopups();
     }
@@ -366,38 +559,37 @@
     async function createBooking() {
       if (!currentUser) return setBoxMsg('bookingMsg', 'Session expired. Sign in again.');
       const address = document.getElementById('address').value.trim();
-      if (!address) return setBoxMsg('bookingMsg', 'Pehle apna address likhein.');
+      if (!address) return setBoxMsg('bookingMsg', 'Pehle pickup address likhein.');
 
       const serviceType = document.getElementById('serviceType').value;
       const hunarmad = serviceType === 'worker' ? document.getElementById('hunarmadType').value : null;
       const dropoff = document.getElementById('dropoff').value.trim();
-      const amount = calculateEstimatedPrice();
+      const { distanceKm, total: amount } = calculateFareBreakdown();
 
-      const corePayload = {
+      const payload = {
         customer_id: currentUser.id,
         service_type: hunarmad ? `${serviceType}:${hunarmad}` : serviceType,
+        address,
+        dropoff: dropoff || null,
+        pickup_lat: pickupCoords.lat,
+        pickup_lng: pickupCoords.lng,
+        dropoff_lat: dropoffCoords ? dropoffCoords.lat : null,
+        dropoff_lng: dropoffCoords ? dropoffCoords.lng : null,
+        distance_km: distanceKm,
         estimated_amount: amount,
         payment_mode: 'wallet',
-        status: 'searching'
+        status: 'searching',
+        notes: dropoff ? `${address} -> ${dropoff}` : address
       };
 
-      // Try with optional notes/address only if tolerated; fallback strictly to core columns
-      let res = await sb.from('bookings').insert({
-        ...corePayload,
-        notes: dropoff ? `${address} -> ${dropoff}` : address
-      }).select().single();
-
-      if (res.error) {
-        res = await sb.from('bookings').insert(corePayload).select().single();
+      const { data, error } = await sb.from('bookings').insert(payload).select().single();
+      if (error) {
+        setBoxMsg('bookingMsg', error.message);
+        return logOut(error.message);
       }
-
-      if (res.error) {
-        setBoxMsg('bookingMsg', res.error.message);
-        return logOut(res.error.message);
-      }
-      setBoxMsg('bookingMsg', `Booking created (PKR ${amount}). ID: ${res.data.id}`, true);
+      setBoxMsg('bookingMsg', `Booking created (${distanceKm.toFixed(2)} km, PKR ${amount}). ID: ${data.id}`, true);
       await loadBookings();
-      logOut(res.data);
+      logOut(data);
     }
 
     async function loadBookings() {
@@ -410,11 +602,12 @@
 
       const rows = (data || []).map(b => {
         const routeOrAddr = b.address || b.notes || b.pickup || '-';
+        const km = b.distance_km != null ? `${Number(b.distance_km).toFixed(2)} km` : '-';
         const amt = b.estimated_amount ?? b.amount ?? b.fare ?? 0;
-        return `<tr><td>${b.id}</td><td>${b.service_type || '-'}</td><td>${routeOrAddr}</td><td>${amt}</td><td>${b.status || '-'}</td></tr>`;
+        return `<tr><td>${escapeHtml(b.id)}</td><td>${escapeHtml(b.service_type || '-')}</td><td>${escapeHtml(routeOrAddr)}</td><td>${escapeHtml(km)}</td><td>PKR ${escapeHtml(amt)}</td><td>${escapeHtml(b.status || '-')}</td></tr>`;
       }).join('');
       document.getElementById('bookingsTableWrap').innerHTML =
-        `<table><thead><tr><th>ID</th><th>Type</th><th>Address / Details</th><th>Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No bookings</td></tr>'}</tbody></table>`;
+        `<table><thead><tr><th>ID</th><th>Type</th><th>Address / Details</th><th>Distance</th><th>Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="6">No bookings</td></tr>'}</tbody></table>`;
     }
 
     async function submitTid() {
@@ -483,7 +676,7 @@
       }
 
       const rows = (data || []).map(t =>
-        `<tr><td>${t.id}</td><td>${t.display_id || ''}</td><td>${t.method}</td><td>${t.amount_pkr}</td><td>${t.tid}</td><td><button class="ok" onclick="approveWalletTopup('${t.id}')">Approve</button></td></tr>`
+        `<tr><td>${escapeHtml(t.id)}</td><td>${escapeHtml(t.display_id || '')}</td><td>${escapeHtml(t.method)}</td><td>${escapeHtml(t.amount_pkr)}</td><td>${escapeHtml(t.tid)}</td><td><button class="ok" onclick="approveWalletTopup('${escapeHtml(t.id)}')">Approve</button></td></tr>`
       ).join('');
       document.getElementById('topupsTableWrap').innerHTML =
         `<table><thead><tr><th>ID</th><th>User</th><th>Method</th><th>PKR</th><th>TID</th><th>Action</th></tr></thead><tbody>${rows || '<tr><td colspan="6">No pending top-ups</td></tr>'}</tbody></table>`;
