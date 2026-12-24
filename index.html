@@ -801,17 +801,18 @@
         notes: dropoff ? `${address} -> ${dropoff}` : address
       };
 
-      const { data, error } = await sb.from('bookings').insert(payload).select().single();
+      const { data, error } = await sb.from('bookings').insert(payload).select().maybeSingle();
       if (error) {
         setBoxMsg('bookingMsg', error.message);
         return logOut(error.message);
       }
-      if (data?.id) lastKnownBookingStatus[data.id] = data.status;
-      setBoxMsg('bookingMsg', `Booking created (${distanceKm.toFixed(2)} km, PKR ${amount}, ${paymentMode}). ID: ${data.id}`, true);
-      notifyUser('Booking Created', `ID ${String(data.id).slice(0, 8)} (${paymentMode}, PKR ${amount}) searching state mein hai.`);
-      triggerServerPush('BOOKING_CREATED', data);
+      const createdBooking = data || payload;
+      if (createdBooking.id) lastKnownBookingStatus[createdBooking.id] = createdBooking.status;
+      setBoxMsg('bookingMsg', `Booking created (${distanceKm.toFixed(2)} km, PKR ${amount}, ${paymentMode}).${createdBooking.id ? ` ID: ${createdBooking.id}` : ''}`, true);
+      notifyUser('Booking Created', `${paymentMode}, PKR ${amount} searching state mein hai.`);
+      triggerServerPush('BOOKING_CREATED', createdBooking);
       await loadBookings();
-      logOut(data);
+      logOut(createdBooking);
     }
 
     function renderBookingActions(b) {
@@ -913,13 +914,13 @@
         .from('tid_submissions')
         .insert({ booking_id, tid_code, submitted_by: currentUser.id, status: 'pending' })
         .select()
-        .single();
+        .maybeSingle();
       if (error) {
         setBoxMsg('tidMsg', error.message);
         return logOut(error.message);
       }
       setBoxMsg('tidMsg', 'TID submitted.', true);
-      logOut(data);
+      logOut(data || { booking_id, tid_code, status: 'pending' });
     }
 
     async function submitWalletTopup() {
@@ -931,18 +932,20 @@
         return setBoxMsg('walletMsg', 'Amount aur TID dono likhein.');
       }
 
+      const payload = {
+        user_id: currentUser.id,
+        display_id: currentProfile.display_id || currentUser.id,
+        method,
+        amount_pkr,
+        tid,
+        status: 'pending'
+      };
+
       const { data, error } = await sb
         .from('wallet_topups')
-        .insert({
-          user_id: currentUser.id,
-          display_id: currentProfile.display_id || currentUser.id,
-          method,
-          amount_pkr,
-          tid,
-          status: 'pending'
-        })
+        .insert(payload)
         .select()
-        .single();
+        .maybeSingle();
 
       if (error) {
         const msg = error.code === '23505' ? 'Yeh TID pehle use ho chuki hai.' : error.message;
@@ -953,7 +956,7 @@
       document.getElementById('topupTid').value = '';
       setBoxMsg('walletMsg', `Top-up submit ho gaya (${tid}). Admin se approve karein.`, true);
       if (currentProfile.role === 'admin') await loadPendingTopups();
-      logOut(data);
+      logOut(data || payload);
     }
 
     async function loadPendingTopups() {
@@ -998,14 +1001,14 @@
         .update({ status: 'rejected' })
         .eq('id', txId)
         .select()
-        .single();
+        .maybeSingle();
       if (error) {
         setBoxMsg('topupMsg', error.message);
         return logOut(error.message);
       }
       setBoxMsg('topupMsg', `Top-up ${txId} reject kar diya gaya.`, true);
       await loadPendingTopups();
-      logOut(data);
+      logOut(data || { id: txId, status: 'rejected' });
     }
 
     function exportJson() {
